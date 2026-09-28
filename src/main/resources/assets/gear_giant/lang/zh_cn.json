@@ -37,5 +37,13 @@
   "entity.gear_giant.mechanical_hook_claw": "机械化钩爪",
   "gear_giant.hook_tool.desc.1": "右键长按瞄准：准星对准 64 格内、视线无阻的生物即锁定",
   "gear_giant.hook_tool.desc.2": "锁定时准星收拢变红，松开右键射出钩爪把目标拽到面前",
-  "gear_giant.hook_tool.desc.3": "未锁定时松手则空放一爪：爪头飞出后原路收回"
+  "gear_giant.hook_tool.desc.3": "未锁定时松手则空放一爪：爪头飞出后原路收回",
+  "gear_giant.ponder.tag.gear_giant_core": "齿轮巨人核心",
+  "gear_giant.ponder.gear_giant_core.title": "齿轮巨人核心",
+  "gear_giant.ponder.gear_giant_core.text_1": "齿轮巨人核心是唤醒齿轮巨人的祭台方块，放置后需要机械动力的旋转应力来驱动。",
+  "gear_giant.ponder.gear_giant_core.text_2": "核心沿轴向的两个端面画着圆形接口，只有这两个面能接入动力。",
+  "gear_giant.ponder.gear_giant_core.text_3": "在接口面上接上传动：动力轴、齿轮、齿轮箱、传送带等任意结构都可以接力。",
+  "gear_giant.ponder.gear_giant_core.text_4": "动力源不限：手摇轮、水车、蒸汽机、引擎都行，只要网络实际转速达到 16 RPM。",
+  "gear_giant.ponder.gear_giant_core.text_5": "应力足够时核心开始充能，持续约 10 秒；网络过载（红烟）时不会充能。",
+  "gear_giant.ponder.gear_giant_core.text_6": "充能完成：齿轮巨人现身，核心随后过载爆碎消失，不会破坏周围地形。"
 }

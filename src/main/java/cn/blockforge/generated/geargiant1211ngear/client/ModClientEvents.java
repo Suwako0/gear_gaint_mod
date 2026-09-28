@@ -2,6 +2,7 @@ package cn.blockforge.generated.geargiant1211ngear.client;
 
 import cn.blockforge.generated.geargiant1211ngear.GeneratedMod;
 import cn.blockforge.generated.geargiant1211ngear.client.model.HookClawModel;
+import cn.blockforge.generated.geargiant1211ngear.client.ponder.GearGiantPonderPlugin;
 import cn.blockforge.generated.geargiant1211ngear.client.renderer.BrassGearChestRenderer;
 import cn.blockforge.generated.geargiant1211ngear.client.renderer.GearGiantRenderer;
 import cn.blockforge.generated.geargiant1211ngear.client.renderer.GearlingRenderer;
@@ -14,6 +15,7 @@ import cn.blockforge.generated.geargiant1211ngear.registry.ModMenus;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.renderer.entity.ThrownItemRenderer;
 import net.minecraft.client.renderer.item.ItemProperties;
+import net.createmod.ponder.foundation.PonderIndex;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
@@ -44,6 +46,11 @@ public final class ModClientEvents {
 
     public static void registerScreens(RegisterMenuScreensEvent event) {
         event.register(ModMenus.BRASS_GEAR_CHEST.get(), BrassGearChestScreen::new);
+    }
+
+    /** 把本模组的思索（Ponder）场景接入 Create 内置的 Ponder 系统。 */
+    public static void registerPonder(FMLClientSetupEvent event) {
+        event.enqueueWork(() -> PonderIndex.addPlugin(new GearGiantPonderPlugin()));
     }
 
     /**

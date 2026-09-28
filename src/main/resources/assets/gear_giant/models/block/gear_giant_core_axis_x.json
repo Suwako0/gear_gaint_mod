@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "particle": "gear_giant:block/gear_giant_core_side",
+  "textures": {
+    "down": "gear_giant:block/gear_giant_core_top",
+    "up": "gear_giant:block/gear_giant_core_top",
+    "north": "gear_giant:block/gear_giant_core_side",
+    "south": "gear_giant:block/gear_giant_core_side",
+    "east": "gear_giant:block/gear_giant_core_side_port",
+    "west": "gear_giant:block/gear_giant_core_side_port"
+  }
+}

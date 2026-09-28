@@ -26,6 +26,8 @@ public final class ModConfigs {
     public static final ModConfigSpec.IntValue GEARLING_HEAL_LINK_CAP;
     public static final ModConfigSpec.BooleanValue BATTLE_MUSIC;
     public static final ModConfigSpec.DoubleValue BATTLE_MUSIC_VOLUME;
+    /** 齿轮巨人核心在 Create 网络中消耗的基础应力（按 1 RPM 标定）。 */
+    public static final ModConfigSpec.DoubleValue CORE_STRESS_IMPACT;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -82,6 +84,13 @@ public final class ModConfigs {
         GEARLING_HEAL_LINK_CAP = builder
                 .comment("回血计算最多计入的仆从数量（防止后期 6 只叠满过于夸张）。")
                 .defineInRange("gearlingHealLinkCap", 4, 1, 12);
+        builder.pop();
+
+        builder.comment("齿轮巨人核心（Create 机械动力）").push("core");
+        CORE_STRESS_IMPACT = builder
+                .comment("核心接入 Create 动力网络后每 1 RPM 消耗的基础应力。",
+                        "最小转速 16 RPM 且网络过载时不会充能。")
+                .defineInRange("stressImpact", 8.0D, 0.0D, 16_384.0D);
         builder.pop();
 
         builder.comment("BOSS 战音乐（客户端）").push("music");

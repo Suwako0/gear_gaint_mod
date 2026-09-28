@@ -37,5 +37,13 @@
   "entity.gear_giant.mechanical_hook_claw": "Mechanized Hook Claw",
   "gear_giant.hook_tool.desc.1": "Hold right-click to aim: a mob within 64 blocks in view gets locked on",
   "gear_giant.hook_tool.desc.2": "The reticle closes and turns red when locked; release to reel it to you",
-  "gear_giant.hook_tool.desc.3": "Release with nothing locked to fire a wild shot that simply retracts"
+  "gear_giant.hook_tool.desc.3": "Release with nothing locked to fire a wild shot that simply retracts",
+  "gear_giant.ponder.tag.gear_giant_core": "Gear Giant Core",
+  "gear_giant.ponder.gear_giant_core.title": "Gear Giant Core",
+  "gear_giant.ponder.gear_giant_core.text_1": "The Gear Giant Core is the ritual block that wakes the Giant; it needs rotational stress from Create.",
+  "gear_giant.ponder.gear_giant_core.text_2": "The two faces along the core's axis are marked with a round port - only these two can take power in.",
+  "gear_giant.ponder.gear_giant_core.text_3": "Connect your drivetrain to a ported face: shafts, cogwheels, gearboxes or belt lines all work.",
+  "gear_giant.ponder.gear_giant_core.text_4": "Any source works - hand crank, water wheel, steam engine - as long as the network runs at 16 RPM or more.",
+  "gear_giant.ponder.gear_giant_core.text_5": "With enough stress the core charges for about 10 seconds; an overstressed network will not charge at all.",
+  "gear_giant.ponder.gear_giant_core.text_6": "When it is full the Gear Giant appears, and the core overloads and shatters without damaging the terrain."
 }

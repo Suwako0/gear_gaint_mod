@@ -6,11 +6,25 @@ version = mod_version
 group = mod_group_id
 base { archivesName = mod_id }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+repositories {
+    maven { url = 'https://maven.createmod.net' }
+}
+
 neoForge {
     version = project.neo_version
     runs { client { client() }; server { server(); programArgument '--nogui' } }
     mods { "${mod_id}" { sourceSet(sourceSets.main) } }
 }
+
+dependencies {
+    // Create 6 的公开 slim 开发依赖：核心直接接入 KineticBlock/KineticBlockEntity 与应力注册表。
+    implementation("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") {
+        transitive = false
+    }
+    implementation("net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}")
+}
+
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 processResources {
     def props = [minecraft_version: minecraft_version, minecraft_version_range: minecraft_version_range,

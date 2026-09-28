@@ -1,14 +1,7 @@
 {
   "criteria": {
-    "place": {
-      "trigger": "minecraft:placed_block",
-      "conditions": {
-        "location": {
-          "block": {
-            "blocks": ["gear_giant:gear_giant_core"]
-          }
-        }
-      }
+    "activated": {
+      "trigger": "minecraft:impossible"
     }
   },
   "display": {

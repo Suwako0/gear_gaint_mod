@@ -1,6 +1,16 @@
 {
-  "variants": {
-    "charging=false": { "model": "gear_giant:block/gear_giant_core" },
-    "charging=true": { "model": "gear_giant:block/gear_giant_core" }
-  }
+  "multipart": [
+    {
+      "when": { "axis": "y" },
+      "apply": { "model": "gear_giant:block/gear_giant_core_axis_y" }
+    },
+    {
+      "when": { "axis": "x" },
+      "apply": { "model": "gear_giant:block/gear_giant_core_axis_x" }
+    },
+    {
+      "when": { "axis": "z" },
+      "apply": { "model": "gear_giant:block/gear_giant_core_axis_z" }
+    }
+  ]
 }
