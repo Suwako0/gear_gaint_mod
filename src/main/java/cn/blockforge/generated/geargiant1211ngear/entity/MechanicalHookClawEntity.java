@@ -176,13 +176,6 @@ public class MechanicalHookClawEntity extends ThrowableProjectile {
         if (this.isRemoved()) {
             return;
         }
-        if (this.level() instanceof ServerLevel serverLevel && this.flyTicks % 2 == 0) {
-            serverLevel.sendParticles(ParticleTypes.ELECTRIC_SPARK,
-                    this.getX(), this.getY(), this.getZ(), 1, 0.08, 0.08, 0.08, 0.2);
-            if (this.flyTicks > 2 && this.entityData.get(DATA_STATE) != STATE_RETURN) {
-                chainFx(serverLevel, owner, this.position());
-            }
-        }
     }
 
     // ---------------------------------------------------------------- 锁定追踪
@@ -328,7 +321,6 @@ public class MechanicalHookClawEntity extends ThrowableProjectile {
         this.setXRot((float) (-Mth.atan2(face.y, horiz) * Mth.RAD_TO_DEG));
 
         if (this.level() instanceof ServerLevel serverLevel) {
-            chainFx(serverLevel, owner, clawPos);
             if (this.stateTicks % 8 == 0) {
                 serverLevel.playSound(null, this.blockPosition(), SoundEvents.CHAIN_FALL,
                         SoundSource.PLAYERS, 0.35F, 1.7F);
@@ -362,17 +354,6 @@ public class MechanicalHookClawEntity extends ThrowableProjectile {
         if (this.level() instanceof ServerLevel serverLevel) {
             serverLevel.playSound(null, owner.blockPosition(), SoundEvents.CHAIN_PLACE,
                     SoundSource.PLAYERS, 0.5F, 1.4F);
-        }
-    }
-
-    /** "锁链"视觉：沿玩家手部到爪头的连线撒一串末端光点与电火花。 */
-    private void chainFx(ServerLevel serverLevel, Player owner, Vec3 clawPos) {
-        Vec3 hand = owner.getEyePosition().subtract(0.0, 0.45, 0.0).add(owner.getLookAngle().scale(0.9));
-        int segments = 8;
-        for (int i = 1; i < segments; i++) {
-            Vec3 p = hand.lerp(clawPos, i / (double) segments);
-            serverLevel.sendParticles(i % 3 == 0 ? ParticleTypes.ELECTRIC_SPARK : ParticleTypes.END_ROD,
-                    p.x, p.y, p.z, 1, 0.05, 0.05, 0.05, 0.0);
         }
     }
 

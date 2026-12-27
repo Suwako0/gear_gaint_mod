@@ -1,16 +1,7 @@
 {
-  "multipart": [
-    {
-      "when": { "axis": "y" },
-      "apply": { "model": "gear_giant:block/gear_giant_core_axis_y" }
-    },
-    {
-      "when": { "axis": "x" },
-      "apply": { "model": "gear_giant:block/gear_giant_core_axis_x" }
-    },
-    {
-      "when": { "axis": "z" },
-      "apply": { "model": "gear_giant:block/gear_giant_core_axis_z" }
-    }
-  ]
+  "variants": {
+    "axis=z": { "model": "gear_giant:block/gear_giant_core" },
+    "axis=x": { "model": "gear_giant:block/gear_giant_core", "y": 90 },
+    "axis=y": { "model": "gear_giant:block/gear_giant_core", "x": 90 }
+  }
 }

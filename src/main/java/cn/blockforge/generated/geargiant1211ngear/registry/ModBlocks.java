@@ -2,6 +2,7 @@ package cn.blockforge.generated.geargiant1211ngear.registry;
 
 import cn.blockforge.generated.geargiant1211ngear.GeneratedMod;
 import cn.blockforge.generated.geargiant1211ngear.block.GearGiantCoreBlock;
+import cn.blockforge.generated.geargiant1211ngear.block.GearTrophyBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
@@ -23,8 +24,8 @@ public final class ModBlocks {
                     .noOcclusion());
 
     /** 齿轮巨人奖杯：用战利品核心制作的纪念装饰方块。 */
-    public static final DeferredBlock<net.minecraft.world.level.block.Block> GEAR_TROPHY =
-            BLOCKS.registerSimpleBlock("gear_trophy",
+    public static final DeferredBlock<GearTrophyBlock> GEAR_TROPHY =
+            BLOCKS.registerBlock("gear_trophy", GearTrophyBlock::new,
                     BlockBehaviour.Properties.of()
                             .mapColor(MapColor.METAL)
                             .strength(4.0F, 6.0F)

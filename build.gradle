@@ -9,12 +9,30 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 repositories {
     maven { url = 'https://maven.createmod.net' }
+    maven {
+        url = 'https://maven.ithundxr.dev/snapshots/'
+        content { includeGroup 'com.tterrag.registrate' }
+    }
 }
 
 neoForge {
     version = project.neo_version
-    runs { client { client() }; server { server(); programArgument '--nogui' } }
+    runs {
+        client { client() }
+        server { server(); programArgument '--nogui' }
+        gameTestServer {
+            type = 'gameTestServer'
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+        }
+    }
     mods { "${mod_id}" { sourceSet(sourceSets.main) } }
+}
+
+// Load fixtures only for integration runs. Keep test classes and structures out of the release jar.
+if (providers.gradleProperty('gameTests').isPresent()) {
+    sourceSets.main.java.srcDir 'src/gameTest/java'
+    sourceSets.main.resources.srcDir 'src/gameTest/resources'
+    jar { exclude '**/GearGiantGameTests*.class', 'data/gear_giant/structure/foundry.nbt' }
 }
 
 dependencies {
@@ -22,6 +40,9 @@ dependencies {
     implementation("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") {
         transitive = false
     }
+    // The slim Create jar omits the libraries bundled in a normal installation.
+    runtimeOnly("dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:1.0.6") { transitive = false }
+    runtimeOnly("com.tterrag.registrate:Registrate:MC1.21-1.3.0+67") { transitive = false }
     implementation("net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}")
 }
 

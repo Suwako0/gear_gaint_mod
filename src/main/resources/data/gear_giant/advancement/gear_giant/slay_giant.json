@@ -2,7 +2,7 @@
   "parent": "gear_giant:gear_giant/placed_core",
   "criteria": {
     "kill": {
-      "trigger": "minecraft:player_kills_entity",
+      "trigger": "minecraft:player_killed_entity",
       "conditions": {
         "entity": { "type": "gear_giant:gear_giant" }
       }

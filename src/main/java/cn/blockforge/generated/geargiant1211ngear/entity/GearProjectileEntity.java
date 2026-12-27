@@ -17,12 +17,10 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 
-/** 齿轮弹幕：旋转着飞出的机械齿轮，投射视觉直接用 Create 的齿轮 item（模组本身硬依赖 Create）。 */
+/** 齿轮弹幕：旋转着飞出的机械齿轮，独立三维模型由客户端渲染。 */
 public class GearProjectileEntity extends ThrowableItemProjectile {
     private static final EntityDataAccessor<Float> DATA_DAMAGE =
             SynchedEntityData.defineId(GearProjectileEntity.class, EntityDataSerializers.FLOAT);
-
-    private int life;
 
     public GearProjectileEntity(EntityType<? extends GearProjectileEntity> type, Level level) {
         super(type, level);
@@ -63,39 +61,25 @@ public class GearProjectileEntity extends ThrowableItemProjectile {
     }
 
     @Override
+    protected boolean canHitEntity(Entity entity) {
+        return !(entity instanceof GearGiantEntity || entity instanceof GearlingEntity)
+                && super.canHitEntity(entity);
+    }
+
+    @Override
     public void tick() {
+        if (!level().isClientSide && (tickCount > 80 || getOwner() instanceof GearGiantEntity boss
+                && (!boss.isAlive() || boss.isStaggered() || boss.isPhaseInvulnerable()))) {
+            discard();
+            return;
+        }
         super.tick();
-        if (!this.level().isClientSide) {
-            this.life++;
-            if (this.life > 240) {
-                this.discard();
-            }
-        }
-        if (this.level().isClientSide && this.random.nextInt(6) == 0) {
-            this.level().addParticle(net.minecraft.core.particles.ParticleTypes.ELECTRIC_SPARK,
-                    this.getX(), this.getY(), this.getZ(), 0.0, 0.0, 0.0);
-        }
     }
 
     @Override
     protected void onHit(HitResult result) {
         super.onHit(result);
-        if (!this.level().isClientSide) {
-            this.discard();
-            return;
-        }
-        // 客户端：命中瞬间齿轮"磕碎"的火花与碎块
-        for (int i = 0; i < 10; i++) {
-            this.level().addParticle(net.minecraft.core.particles.ParticleTypes.ELECTRIC_SPARK,
-                    this.getX(), this.getY(), this.getZ(),
-                    (this.random.nextDouble() - 0.5) * 0.35,
-                    this.random.nextDouble() * 0.25,
-                    (this.random.nextDouble() - 0.5) * 0.35);
-        }
-        for (int i = 0; i < 4; i++) {
-            this.level().addParticle(net.minecraft.core.particles.ParticleTypes.SMOKE,
-                    this.getX(), this.getY(), this.getZ(), 0.0, 0.08, 0.0);
-        }
+        if (!level().isClientSide) discard();
     }
 
     @Override
@@ -110,10 +94,5 @@ public class GearProjectileEntity extends ThrowableItemProjectile {
                 : this.damageSources().thrown(this, this.getOwner());
         target.hurt(source, this.getGearDamage());
         this.playSound(SoundEvents.ANVIL_HIT, 0.7F, 1.5F);
-    }
-
-    @Override
-    protected void onDeflection(Entity bounceFrom, boolean critical) {
-        super.onDeflection(bounceFrom, critical);
     }
 }

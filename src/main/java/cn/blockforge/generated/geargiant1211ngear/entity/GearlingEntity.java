@@ -1,13 +1,17 @@
 package cn.blockforge.generated.geargiant1211ngear.entity;
 
-import cn.blockforge.generated.geargiant1211ngear.registry.ModEntities;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
@@ -40,17 +44,54 @@ public class GearlingEntity extends Monster {
         this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, true));
     }
 
+    private static final EntityDataAccessor<Integer> OWNER =
+            SynchedEntityData.defineId(GearlingEntity.class, EntityDataSerializers.INT);
+    private UUID owner;
+    private int missingTicks;
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(OWNER, -1);
+    }
+
+    public void bind(GearGiantEntity giant) {
+        owner = giant.getUUID();
+        entityData.set(OWNER, giant.getId());
+    }
+
+    public boolean belongsTo(GearGiantEntity giant) {
+        return giant.getUUID().equals(owner);
+    }
+
+    public GearGiantEntity linkedGiant() {
+        return level().getEntity(entityData.get(OWNER)) instanceof GearGiantEntity giant
+                && giant.isShieldActive() && distanceToSqr(giant) <= 48 * 48 ? giant : null;
+    }
+
     @Override
     public void tick() {
         super.tick();
-        // 仆从贴近主人作战：若主巨人已死亡则随其消散（由巨人死亡时统一 discard）。
-        if (this.level().isClientSide && this.random.nextInt(10) == 0 && this.getTarget() == null) {
-            this.level().addParticle(net.minecraft.core.particles.ParticleTypes.SMOKE,
-                    this.getX() + (this.random.nextDouble() - 0.5) * 0.8,
-                    this.getY() + 0.8 + this.random.nextDouble() * 0.4,
-                    this.getZ() + (this.random.nextDouble() - 0.5) * 0.8,
-                    0.0, 0.03, 0.0);
+        if (owner == null || !(level() instanceof ServerLevel server) || tickCount % 10 != 0) return;
+        if (server.getEntity(owner) instanceof GearGiantEntity giant) {
+            missingTicks = 0;
+            if (!giant.isAlive() || giant.getGiantPhase() == 3) discard();
+            else bind(giant);
+        } else if ((missingTicks += 10) >= 200) {
+            discard();
         }
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        if (owner != null) tag.putUUID("GgOwner", owner);
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        owner = tag.hasUUID("GgOwner") ? tag.getUUID("GgOwner") : null;
     }
 
     @Override

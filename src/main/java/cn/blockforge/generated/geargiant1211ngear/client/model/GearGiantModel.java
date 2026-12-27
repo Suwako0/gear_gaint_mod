@@ -4,11 +4,7 @@ import cn.blockforge.generated.geargiant1211ngear.entity.GearGiantAnim;
 import cn.blockforge.generated.geargiant1211ngear.entity.GearGiantEntity;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.model.geom.PartPose;
-import net.minecraft.client.model.geom.builders.CubeListBuilder;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
-import net.minecraft.client.model.geom.builders.MeshDefinition;
-import net.minecraft.client.model.geom.builders.PartDefinition;
 import net.minecraft.util.Mth;
 
 /**
@@ -16,11 +12,11 @@ import net.minecraft.util.Mth;
  * 动画由两部分驱动：
  * - 待机/行走（呼吸起伏、摆臂、头部环视）按 limbSwing/ageInTicks 计算；
  * - 招式姿势（{@link GearGiantAnim}，服务端同步）在基准姿态上覆盖关键帧，
- *   姿势切换帧记录 ageInTicks 作为动画时基，保证与服务端状态时长一致。
+ *   根据服务端锁定时间采样，多个巨人互不干扰。
  */
 public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
     private static final float DEG = Mth.DEG_TO_RAD;
-    private static final float BODY_Y = -4.0F;
+    private static final float BODY_Y = 3.0F;
 
     private final ModelPart root;
     private final ModelPart legLeft;
@@ -33,12 +29,6 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
     private final ModelPart head;
     private final ModelPart stackLeft;
     private final ModelPart stackRight;
-
-    private int trackedPose = GearGiantAnim.NONE;
-    private float poseStartAge = 0.0F;
-    private float lastAge = Float.NaN;
-    private float gearAngle;
-    private float backGearAngle;
 
     public GearGiantModel(ModelPart root) {
         this.root = root;
@@ -54,80 +44,8 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
         this.stackRight = this.body.getChild("stack_right");
     }
 
-    /**
-     * 128x128 贴图 UV 分区（互不重叠，1 像素 = 1 模型单位）：
-     * body(0,0,84,32) leg(84,0,128,40) foot(0,32,56,54) arm(56,40,96,76)
-     * head(0,54,52,76) pad(0,76,48,94) chest_gear(48,76,90,97) back_gear(90,76,122,92)
-     * stack(0,94,16,108) eye_l(16,94,26,98) eye_r(26,94,36,98)
-     *
-     * 坐标系（与原版铁傀儡/玩家一致，勿再改动）：Mojang 的 LivingEntityRenderer
-     * 在渲染模型前做 scale(-1,-1,1) + translate(0,-1.501,0)，因此
-     * 世界高度 worldY = 1.501 - modelY/16.0625，**脚底必须落在 modelY=24**，
-     * 模型向上为 modelY 递减方向。若把脚底放在 modelY=0，整个模型会整体上浮
-     * 1.5 格——这就是此前"浮空、只有上半身有贴图"的根因。
-     * 模型总高 54px = 3.375 格，与 3.4 格碰撞箱对齐。
-     */
     public static LayerDefinition createBodyLayer() {
-        MeshDefinition mesh = new MeshDefinition();
-        PartDefinition rootDef = mesh.getRoot();
-
-        // 腿：轴心在髋部（离地 28px，即 modelY=-4），小腿 28px + 前伸的脚掌 6px，
-        // 脚底严格落在 modelY=24（贴地）
-        rootDef.addOrReplaceChild("leg_left",
-                CubeListBuilder.create()
-                        .texOffs(84, 0).addBox(-5.0F, 0.0F, -6.0F, 10.0F, 28.0F, 12.0F)
-                        .texOffs(0, 32).addBox(-6.0F, 22.0F, -9.0F, 12.0F, 6.0F, 16.0F),
-                PartPose.offset(6.0F, -4.0F, 0.0F));
-        rootDef.addOrReplaceChild("leg_right",
-                CubeListBuilder.create()
-                        .texOffs(84, 0).mirror().addBox(-5.0F, 0.0F, -6.0F, 10.0F, 28.0F, 12.0F).mirror(false)
-                        .texOffs(0, 32).mirror().addBox(-6.0F, 22.0F, -9.0F, 12.0F, 6.0F, 16.0F).mirror(false),
-                PartPose.offset(-6.0F, -4.0F, 0.0F));
-
-        // 躯干：离地 28~44px（modelY -20~-4）
-        rootDef.addOrReplaceChild("body",
-                CubeListBuilder.create().texOffs(0, 0).addBox(-13.0F, -16.0F, -8.0F, 26.0F, 16.0F, 16.0F),
-                PartPose.offset(0.0F, -4.0F, 0.0F));
-
-        bodyDef(rootDef);
-
-        return LayerDefinition.create(mesh, 128, 128);
-    }
-
-    private static void bodyDef(PartDefinition rootDef) {
-        PartDefinition body = rootDef.getChild("body");
-        // 胸前齿轮：外露圆盘，绕 Z 轴旋转
-        body.addOrReplaceChild("chest_gear",
-                CubeListBuilder.create().texOffs(48, 76).addBox(-9.0F, -9.0F, -1.5F, 18.0F, 18.0F, 3.0F),
-                PartPose.offset(0.0F, -8.0F, -8.5F));
-        body.addOrReplaceChild("back_gear",
-                CubeListBuilder.create().texOffs(90, 76).addBox(-7.0F, -7.0F, -1.0F, 14.0F, 14.0F, 2.0F),
-                PartPose.offset(0.0F, -8.0F, 8.5F));
-        // 手臂：轴心在肩部，含肩甲；下垂到 18px 高
-        body.addOrReplaceChild("arm_left",
-                CubeListBuilder.create()
-                        .texOffs(56, 40).addBox(-1.0F, -2.0F, -5.0F, 10.0F, 26.0F, 10.0F)
-                        .texOffs(0, 76).addBox(-2.0F, -4.0F, -6.0F, 12.0F, 6.0F, 12.0F),
-                PartPose.offset(14.0F, -14.0F, 0.0F));
-        body.addOrReplaceChild("arm_right",
-                CubeListBuilder.create()
-                        .texOffs(56, 40).mirror().addBox(-9.0F, -2.0F, -5.0F, 10.0F, 26.0F, 10.0F).mirror(false)
-                        .texOffs(0, 76).mirror().addBox(-10.0F, -4.0F, -6.0F, 12.0F, 6.0F, 12.0F).mirror(false),
-                PartPose.offset(-14.0F, -14.0F, 0.0F));
-        // 头：44~54px 高，正面朝 -Z，两只红石眼
-        body.addOrReplaceChild("head",
-                CubeListBuilder.create()
-                        .texOffs(0, 54).addBox(-7.0F, -10.0F, -6.0F, 14.0F, 10.0F, 12.0F)
-                        .texOffs(16, 94).addBox(-4.5F, -7.0F, -7.5F, 3.0F, 2.0F, 2.0F)
-                        .texOffs(26, 94).addBox(1.5F, -7.0F, -7.5F, 3.0F, 2.0F, 2.0F),
-                PartPose.offset(0.0F, -16.0F, 0.0F));
-        // 肩部排气管：44~54px 高
-        body.addOrReplaceChild("stack_left",
-                CubeListBuilder.create().texOffs(0, 94).addBox(-2.0F, -10.0F, -2.0F, 4.0F, 10.0F, 4.0F),
-                PartPose.offset(9.0F, -16.0F, 4.0F));
-        body.addOrReplaceChild("stack_right",
-                CubeListBuilder.create().texOffs(0, 94).addBox(-2.0F, -10.0F, -2.0F, 4.0F, 10.0F, 4.0F),
-                PartPose.offset(-9.0F, -16.0F, 4.0F));
+        return FoundryLayers.gear_giant();
     }
 
     @Override
@@ -138,16 +56,12 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
     @Override
     public void setupAnim(GearGiantEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
                           float netHeadYaw, float headPitch) {
-        int pose = entity != null ? entity.getAnimPose() : GearGiantAnim.NONE;
-        if (pose != this.trackedPose) {
-            this.trackedPose = pose;
-            this.poseStartAge = ageInTicks;
-        }
-        float pt = ageInTicks - this.poseStartAge;   // 当前姿势已经过的刻数
-        float t = GearGiantAnim.progress(pt, pose);  // 0~1 动画进度
-
-        float spin = entity != null ? entity.getGearSpinSpeed() : 0.12F;
-        boolean staggered = entity != null && entity.isStaggered();
+        float partial = Mth.clamp(ageInTicks - entity.tickCount, 0, 1);
+        GearGiantAnim.Frame frame = GearGiantAnim.sample(entity, partial);
+        int pose = frame.pose();
+        float pt = frame.elapsed();
+        float t = frame.progress();
+        boolean staggered = entity.isStaggered();
 
         // ---------------------------------------------------------------- 基准姿态（呼吸 / 行进步态）
         float bob = Mth.sin(ageInTicks * 0.055F) * 0.25F;
@@ -177,8 +91,8 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
         this.legLeft.xRot = stepCos * 0.62F * stride;
         this.legRight.xRot = -this.legLeft.xRot;
         // 迈步时脚尖外八，重机械踩地的感觉
-        this.legLeft.zRot = 0.04F + stepSin * 0.05F * stride;
-        this.legRight.zRot = -0.04F - stepSin * 0.05F * stride;
+        this.legLeft.zRot = -0.04F + stepSin * 0.05F * stride;
+        this.legRight.zRot = 0.04F - stepSin * 0.05F * stride;
         this.legLeft.yRot = 0.0F;
         this.legRight.yRot = 0.0F;
 
@@ -187,8 +101,8 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
         this.armRight.xRot = -armSway - this.legRight.xRot * 0.8F;
         this.armLeft.yRot = 0.0F;
         this.armRight.yRot = 0.0F;
-        this.armLeft.zRot = 0.05F - this.body.zRot * 1.6F;
-        this.armRight.zRot = -0.05F - this.body.zRot * 1.6F;
+        this.armLeft.zRot = -0.05F - this.body.zRot * 1.6F;
+        this.armRight.zRot = 0.05F - this.body.zRot * 1.6F;
 
         // 头部反向侧倾稳住视线
         this.head.xRot = headPitch * DEG + Mth.sin(ageInTicks * 0.07F) * 0.02F;
@@ -213,15 +127,15 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
                 float e = GearGiantAnim.easeOut(t);
                 this.armLeft.xRot = Mth.lerp(e, this.armLeft.xRot, -2.45F);
                 this.armRight.xRot = Mth.lerp(e, this.armRight.xRot, -2.45F);
-                this.armLeft.zRot = Mth.lerp(e, 0.05F, -0.24F);
-                this.armRight.zRot = Mth.lerp(e, -0.05F, 0.24F);
+                this.armLeft.zRot = Mth.lerp(e, 0.05F, 0.21F);
+                this.armRight.zRot = Mth.lerp(e, -0.05F, -0.21F);
                 this.body.xRot = -0.14F * e;
                 this.body.yRot = 0.42F * e;                   // 拧腰蓄力
                 this.body.y += 0.5F * e;
                 this.head.xRot = Mth.lerp(e, this.head.xRot, -0.15F);
                 this.head.yRot = netHeadYaw * DEG + 0.3F * e;
-                this.legLeft.zRot = 0.2F * e;                 // 下盘扎稳
-                this.legRight.zRot = -0.2F * e;
+                this.legLeft.zRot = -0.2F * e;                 // 下盘扎稳
+                this.legRight.zRot = 0.2F * e;
                 this.stackLeft.xRot = -0.4F * e;
                 this.stackRight.xRot = -0.4F * e;
             }
@@ -229,10 +143,10 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
                 float e = GearGiantAnim.easeOut(t);
                 // 命中帧之后加一小段"过冲回弹"，砸击更有分量
                 float snap = Mth.sin(Mth.clamp((t - 0.5F) / 0.5F, 0.0F, 1.0F) * Mth.PI) * 0.2F;
-                this.armLeft.xRot = Mth.lerp(e, -2.45F, 1.95F) + snap;
-                this.armRight.xRot = Mth.lerp(e, -2.45F, 1.95F) + snap;
-                this.armLeft.zRot = Mth.lerp(e, -0.24F, -0.5F);
-                this.armRight.zRot = Mth.lerp(e, 0.24F, 0.5F);
+                this.armLeft.xRot = Mth.lerp(e, -2.45F, 0.3F) + snap;
+                this.armRight.xRot = Mth.lerp(e, -2.45F, 0.3F) + snap;
+                this.armLeft.zRot = Mth.lerp(e, 0.21F, -0.2F);
+                this.armRight.zRot = Mth.lerp(e, -0.21F, 0.2F);
                 this.body.xRot = Mth.lerp(e, -0.14F, 0.55F);
                 this.body.yRot = Mth.lerp(e, 0.42F, -0.5F);   // 拧腰释放，砸击带转身
                 this.body.y += Mth.lerp(e, 0.5F, 1.6F);
@@ -240,8 +154,8 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
                 this.head.yRot = netHeadYaw * DEG + Mth.lerp(e, 0.3F, -0.4F);
                 this.legLeft.xRot = -0.25F * e;
                 this.legRight.xRot = 0.35F * e;
-                this.legLeft.zRot = 0.2F - 0.1F * e;
-                this.legRight.zRot = -0.2F + 0.1F * e;
+                this.legLeft.zRot = -0.2F + 0.1F * e;
+                this.legRight.zRot = 0.2F - 0.1F * e;
                 this.root.zRot = -Mth.sin(Mth.clamp((t - 0.5F) / 0.5F, 0.0F, 1.0F) * Mth.PI * 2.0F) * 0.014F;
             }
             case GearGiantAnim.MELEE_SWEEP -> {
@@ -250,13 +164,13 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
                 float sweep = GearGiantAnim.easeInOut(Mth.clamp((t - 0.3F) / 0.7F, 0.0F, 1.0F));
                 this.body.yRot = Mth.lerp(sweep, Mth.lerp(wind, 0.0F, 0.55F), -0.75F);
                 this.body.xRot = 0.12F;
-                this.armRight.xRot = Mth.lerp(sweep, Mth.lerp(wind, 1.95F, -0.4F), -0.15F);
-                this.armRight.zRot = Mth.lerp(sweep, Mth.lerp(wind, 0.5F, -1.9F), 1.15F);
-                this.armLeft.xRot = Mth.lerp(sweep, 1.95F, 0.35F);
-                this.armLeft.zRot = Mth.lerp(sweep, 0.1F, 0.5F);  // 左臂护在胸前配重
+                this.armRight.xRot = Mth.lerp(sweep, Mth.lerp(wind, 0.3F, -0.4F), -0.15F);
+                this.armRight.zRot = Mth.lerp(sweep, Mth.lerp(wind, 0.2F, 1.35F), 0.18F);
+                this.armLeft.xRot = Mth.lerp(sweep, 0.3F, 0.35F);
+                this.armLeft.zRot = Mth.lerp(sweep, -0.2F, -0.48F);  // 左臂护在胸前配重
                 this.legLeft.xRot = 0.2F * sweep;
                 this.legRight.xRot = -0.15F * sweep;
-                this.legLeft.zRot = Mth.lerp(sweep, 0.05F, 0.22F);
+                this.legLeft.zRot = Mth.lerp(sweep, -0.1F, -0.22F);
                 this.legRight.zRot = -this.legLeft.zRot;
                 this.head.yRot = netHeadYaw * DEG + Mth.lerp(sweep, 0.3F, -0.6F);
                 this.body.y += 0.4F * GearGiantAnim.pulse(t, 1.0F);
@@ -271,8 +185,8 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
                 this.armRight.zRot = -0.25F * e;
                 this.legLeft.xRot = 0.45F * e;
                 this.legRight.xRot = 0.45F * e;
-                this.legLeft.zRot = 0.16F * e;
-                this.legRight.zRot = -0.16F * e;
+                this.legLeft.zRot = -0.16F * e;
+                this.legRight.zRot = 0.16F * e;
                 this.head.xRot = 0.35F * e;
                 this.stackLeft.xRot = -0.5F * e;
                 this.stackRight.xRot = -0.5F * e;
@@ -294,64 +208,13 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
                 this.stackRight.xRot = -0.9F;
                 this.root.zRot = Mth.sin(pt * 0.6F) * 0.02F + Mth.sin(pt * 2.3F) * 0.008F;
             }
-            case GearGiantAnim.LEAP_CROUCH -> {
-                float e = GearGiantAnim.easeInOut(t);
-                this.body.y += 3.6F * e;
-                this.body.xRot = -0.12F * e;
-                this.legLeft.xRot = 0.6F * e;
-                this.legRight.xRot = 0.6F * e;
-                this.legLeft.zRot = 0.14F * e;
-                this.legRight.zRot = -0.14F * e;
-                this.armLeft.xRot = Mth.lerp(e, this.armLeft.xRot, -2.5F);
-                this.armRight.xRot = Mth.lerp(e, this.armRight.xRot, -2.5F);
-                this.armLeft.zRot = -0.3F * e;
-                this.armRight.zRot = 0.3F * e;
-                this.head.xRot = Mth.lerp(e, this.head.xRot, -0.2F);
-                this.root.zRot = Mth.sin(pt * 2.2F) * 0.012F * e;   // 起跳前压簧抖动
-            }
-            case GearGiantAnim.LEAP_AIR -> {
-                // 身体俯仰跟着弹道走：上升抬头、下落俯冲
-                net.minecraft.world.phys.Vec3 vel =
-                        entity != null ? entity.getDeltaMovement() : net.minecraft.world.phys.Vec3.ZERO;
-                double horiz = Math.max(0.05, Math.sqrt(vel.x * vel.x + vel.z * vel.z));
-                float arc = Mth.clamp((float) Mth.atan2(vel.y, horiz), -0.7F, 0.7F);
-                this.body.y = BODY_Y - 1.2F;
-                this.body.xRot = -arc * 0.55F;
-                this.legLeft.xRot = -0.55F;
-                this.legRight.xRot = 0.65F;
-                this.legLeft.zRot = 0.18F;
-                this.legRight.zRot = -0.18F;
-                float armSwing = vel.y > 0.0 ? -2.6F : 0.5F;   // 升空高举、下落前摆
-                this.armLeft.xRot = armSwing;
-                this.armRight.xRot = armSwing;
-                this.armLeft.zRot = -0.4F;
-                this.armRight.zRot = 0.4F;
-                this.head.xRot = -arc * 0.8F;
-                this.stackLeft.xRot = -0.9F - arc * 0.4F;
-                this.stackRight.xRot = -0.9F - arc * 0.4F;
-            }
-            case GearGiantAnim.LEAP_LAND -> {
-                float c = GearGiantAnim.pulse(t, 0.45F); // 快速下蹲后缓慢回弹
-                this.body.y = BODY_Y + 3.5F * c;
-                this.body.xRot = 0.5F * c;
-                this.legLeft.xRot = 0.9F * c;
-                this.legRight.xRot = 0.9F * c;
-                this.legLeft.zRot = 0.22F * c;
-                this.legRight.zRot = -0.22F * c;
-                this.armLeft.xRot = Mth.lerp(c, -2.6F, 1.4F);
-                this.armRight.xRot = Mth.lerp(c, -2.6F, 1.4F);
-                this.armLeft.zRot = -0.9F * c;
-                this.armRight.zRot = 0.9F * c;
-                this.head.xRot = 0.5F * c;
-                this.root.zRot = (1.0F - t) * Mth.sin(pt * 1.6F) * 0.03F;
-            }
             case GearGiantAnim.SPIN -> {
                 float e = GearGiantAnim.easeInOut(t);
                 float extend = GearGiantAnim.easeOut(Mth.clamp(t / 0.18F, 0.0F, 1.0F)); // 起手先展臂再起飞
                 this.root.yRot = -(float) (Math.PI * 2.0) * 2.0F * e;   // 整机自转两圈
                 this.armLeft.xRot = Mth.sin(pt * 0.7F) * 0.15F * extend;
                 this.armRight.xRot = -this.armLeft.xRot;
-                this.armLeft.zRot = (1.62F + Mth.sin(pt * 1.4F) * 0.08F) * extend; // 平展的双臂随风颤动
+                this.armLeft.zRot = -(1.62F + Mth.sin(pt * 1.4F) * 0.08F) * extend; // 平展的双臂随风颤动
                 this.armRight.zRot = -this.armLeft.zRot;
                 this.body.yRot = Mth.sin(pt * 0.8F) * 0.12F;
                 this.body.zRot = Mth.sin(pt * 0.4F) * 0.05F * extend;
@@ -360,7 +223,7 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
                 this.legRight.xRot = -this.legLeft.xRot;
                 this.stackLeft.zRot = 0.3F * extend;
                 this.stackRight.zRot = -0.3F * extend;
-                this.head.yRot = this.head.yRot - this.root.yRot; // 头部保持在真实朝向上
+                this.head.yRot = 0;
             }
             case GearGiantAnim.BARRAGE -> {
                 // 每 12 刻一轮齐射：按波次交替抬臂，逐发后坐
@@ -373,8 +236,8 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
                 this.armLeft.zRot = rightSide ? 0.1F : 0.3F;
                 this.body.yRot = Mth.sin(pt * 0.75F) * 0.2F;   // 上身随弹幕左右横扫
                 this.body.zRot = Mth.sin(pt * 1.5F) * 0.03F;   // 连发的轻微震动
-                this.legLeft.zRot = 0.16F;                     // 架稳射击姿态
-                this.legRight.zRot = -0.16F;
+                this.legLeft.zRot = -0.16F;                     // 架稳射击姿态
+                this.legRight.zRot = 0.16F;
                 this.stackLeft.xRot = -0.4F;
                 this.stackRight.xRot = -0.4F;
             }
@@ -382,8 +245,8 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
                 float e = GearGiantAnim.easeOut(t);
                 this.armLeft.xRot = Mth.lerp(e, this.armLeft.xRot, -2.6F);
                 this.armRight.xRot = Mth.lerp(e, this.armRight.xRot, -2.6F);
-                this.armLeft.zRot = -0.55F * e;
-                this.armRight.zRot = 0.55F * e;
+                this.armLeft.zRot = 0.48F * e;
+                this.armRight.zRot = -0.48F * e;
                 this.head.xRot = -0.45F * e;
                 this.body.xRot = -0.12F * e;
                 this.body.y -= 0.5F * e;
@@ -393,8 +256,8 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
                 this.stackRight.zRot = 0.5F * e;
                 this.legLeft.xRot = Mth.sin(pt * 2.0F) * 0.05F;
                 this.legRight.xRot = -this.legLeft.xRot;
-                this.legLeft.zRot = 0.25F * e;                 // 马步抗冲击
-                this.legRight.zRot = -0.25F * e;
+                this.legLeft.zRot = -0.25F * e;                 // 马步抗冲击
+                this.legRight.zRot = 0.25F * e;
                 this.root.zRot = Mth.sin(pt * 2.6F) * 0.02F * e;
             }
             case GearGiantAnim.BEAM_WARM -> {
@@ -410,7 +273,7 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
                 this.stackRight.xRot = -0.35F * e;
             }
             case GearGiantAnim.BEAM_FIRE -> {
-                this.armRight.xRot = -1.95F + Mth.sin(pt * 1.7F) * 0.05F;
+                this.armRight.xRot = -0.3F + Mth.sin(pt * 1.7F) * 0.05F;
                 this.armRight.zRot = -0.18F;
                 this.armLeft.xRot = 0.9F;
                 this.armLeft.zRot = 0.35F;
@@ -425,20 +288,6 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
                 this.stackLeft.zRot = -0.2F;
                 this.stackRight.zRot = 0.2F;
             }
-            case GearGiantAnim.PULL -> {
-                float close = GearGiantAnim.easeInOut(t);
-                float saw = Mth.sin(pt * 1.1F) * 0.12F;        // 传送带绞动的节律
-                this.armLeft.xRot = -1.9F + saw;
-                this.armRight.xRot = -1.9F - saw;
-                this.armLeft.zRot = 0.45F - 0.35F * close;      // 十指逐渐合拢
-                this.armRight.zRot = -(0.45F - 0.35F * close);
-                this.body.xRot = -0.08F + 0.18F * close;
-                this.body.yRot = Mth.sin(pt * 0.55F) * 0.1F;
-                this.body.y = this.body.y - 0.3F + 0.6F * close;
-                this.legLeft.xRot = 0.2F;
-                this.legRight.xRot = 0.2F;
-                this.head.xRot = 0.25F;
-            }
             case GearGiantAnim.STOMP -> {
                 float lift = GearGiantAnim.pulse(t, 0.5F);       // 抬腿-跺下-回位
                 float dip = GearGiantAnim.pulse(Mth.clamp((t - 0.35F) / 0.45F, 0.0F, 1.0F), 1.0F) * 1.8F;
@@ -450,9 +299,9 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
                 this.body.xRot = -0.2F * lift + 0.3F * (dip * 0.5F);
                 this.body.zRot = Mth.sin(shock * Mth.PI * 2.0F) * 0.03F * (1.0F - shock);
                 this.armLeft.xRot = -0.5F * lift;
-                this.armLeft.zRot = 0.9F * lift;                // 抬臂保持平衡
+                this.armLeft.zRot = -0.9F * lift;                // 抬臂保持平衡
                 this.armRight.xRot = -0.5F * lift;
-                this.armRight.zRot = -0.9F * lift;
+                this.armRight.zRot = 0.9F * lift;
                 this.head.xRot = 0.3F * lift;
                 this.root.zRot = Mth.sin(pt * 1.9F) * 0.012F * lift
                         + Mth.sin(shock * Mth.PI * 3.0F) * 0.02F * (1.0F - shock);
@@ -475,8 +324,8 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
                 // 弓步蓄力：右脚在前、左脚蹬地
                 this.legRight.xRot = -0.28F * e;
                 this.legLeft.xRot = 0.32F * e;
-                this.legLeft.zRot = 0.14F * e;
-                this.legRight.zRot = -0.1F * e;
+                this.legLeft.zRot = -0.14F * e;
+                this.legRight.zRot = 0.1F * e;
                 this.stackLeft.xRot = -0.35F * e;
                 this.stackRight.xRot = -0.6F * e;                     // 右侧排气管前倾泄压
                 this.root.zRot = Mth.sin(pt * 3.3F) * 0.012F * e;
@@ -515,8 +364,8 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
                 this.body.y += Mth.lerp(e, 0.0F, 0.8F) + Math.max(left, right) * 0.35F;
                 this.legLeft.xRot = Mth.lerp(e, this.legLeft.xRot, 0.45F);
                 this.legRight.xRot = Mth.lerp(e, this.legRight.xRot, -0.32F);
-                this.legLeft.zRot = 0.18F;
-                this.legRight.zRot = -0.18F;
+                this.legLeft.zRot = -0.18F;
+                this.legRight.zRot = 0.18F;
                 this.head.xRot = Mth.lerp(e, this.head.xRot, 0.4F + Mth.sin(phase * 2.0F) * 0.04F);
                 this.stackLeft.xRot = -0.55F * e;
                 this.stackRight.xRot = -0.55F * e;
@@ -535,20 +384,35 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
             this.head.zRot = Mth.sin(ageInTicks * 0.7F) * 0.06F; // 脑袋无力地晃
             this.armLeft.xRot = 1.1F + Mth.sin(ageInTicks * 0.5F) * 0.1F;
             this.armRight.xRot = 1.1F - Mth.sin(ageInTicks * 0.5F) * 0.1F;
-            this.armLeft.zRot = 0.4F;                            // 双臂垮开
-            this.armRight.zRot = -0.4F;
+            this.armLeft.zRot = -0.4F;                            // 双臂垮开
+            this.armRight.zRot = 0.4F;
             this.legLeft.xRot = 0.25F;                           // 膝盖打软
             this.legRight.xRot = 0.25F;
             this.stackLeft.xRot = 0.3F;
             this.stackRight.xRot = 0.3F;
         }
 
-        // ---------------------------------------------------------------- 齿轮旋转（按刻累积，变速不跳帧）
-        float dt = Float.isNaN(this.lastAge) ? 0.0F : Mth.clamp(ageInTicks - this.lastAge, 0.0F, 1.0F);
-        this.lastAge = ageInTicks;
-        this.gearAngle += spin * dt;
-        this.backGearAngle -= spin * 0.75F * dt;
-        this.chestGear.zRot = this.gearAngle;
-        this.backGear.zRot = this.backGearAngle;
+        if (entity.isWaking() || entity.isPhaseInvulnerable()) {
+            body.xRot = -0.13F;
+            head.xRot = -0.24F;
+            armLeft.zRot = -1.1F;
+            armRight.zRot = 1.1F;
+            stackLeft.zRot = 0.2F;
+            stackRight.zRot = -0.2F;
+        }
+        float load = staggered ? 0.08F : pose == GearGiantAnim.MELEE_WINDUP ? 0.35F + 0.5F * t : 0.24F;
+        articulate(armLeft, legLeft, "left", load, stepSin * stride);
+        articulate(armRight, legRight, "right", load, -stepSin * stride);
+        chestGear.zRot = entity.gearAngle(partial);
+        backGear.zRot = -chestGear.zRot * 1.125F;
+    }
+
+    private static void articulate(ModelPart arm, ModelPart leg, String side, float load, float step) {
+        ModelPart elbow = arm.getChild("forearm_" + side);
+        elbow.xRot = -load - Math.max(0, step) * 0.18F;
+        elbow.getChild("hand_" + side).xRot = load * 0.45F;
+        ModelPart shin = leg.getChild("shin_" + side);
+        shin.xRot = Math.max(0, step) * 0.46F;
+        shin.getChild("foot_" + side).xRot = -shin.xRot * 0.6F;
     }
 }

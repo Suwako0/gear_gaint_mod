@@ -1,46 +1,24 @@
 package cn.blockforge.generated.geargiant1211ngear.client.model;
 
+import cn.blockforge.generated.geargiant1211ngear.entity.GearlingEntity;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.model.geom.PartPose;
-import net.minecraft.client.model.geom.builders.CubeListBuilder;
-import net.minecraft.client.model.geom.builders.LayerDefinition;
-import net.minecraft.client.model.geom.builders.MeshDefinition;
-import net.minecraft.client.model.geom.builders.PartDefinition;
 import net.minecraft.util.Mth;
-import cn.blockforge.generated.geargiant1211ngear.entity.GearlingEntity;
 
-/** 齿轮仆从模型：一枚直立旋转的黄铜齿轮。 */
-public class GearlingModel extends HierarchicalModel<GearlingEntity> {
-    private final ModelPart root;
-    private final ModelPart gear;
+public final class GearlingModel extends HierarchicalModel<GearlingEntity> {
+    private final ModelPart root = FoundryLayers.gearling().bakeRoot();
+    private final ModelPart chassis = root.getChild("chassis");
 
-    public GearlingModel(ModelPart root) {
-        this.root = root;
-        this.gear = root.getChild("gear");
-    }
-
-    public static LayerDefinition createBodyLayer() {
-        MeshDefinition mesh = new MeshDefinition();
-        PartDefinition rootDef = mesh.getRoot();
-        // Mojang 渲染映射 worldY = 1.501 - modelY/16.0625：脚底须落在 modelY=24。
-        // 齿轮 14px 高，中心放 modelY=17，则底缘 24（贴地）、顶缘 10（离地 0.875 格）。
-        rootDef.addOrReplaceChild("gear",
-                CubeListBuilder.create().texOffs(0, 34).addBox(-7.0F, -7.0F, -1.5F, 14.0F, 14.0F, 3.0F),
-                PartPose.offset(0.0F, 17.0F, 0.0F));
-        return LayerDefinition.create(mesh, 64, 64);
-    }
+    @Override public ModelPart root() { return root; }
 
     @Override
-    public ModelPart root() {
-        return this.root;
-    }
-
-    @Override
-    public void setupAnim(GearlingEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
-                          float netHeadYaw, float headPitch) {
-        float moving = Math.abs(limbSwingAmount);
-        this.gear.zRot = ageInTicks * (0.15F + moving * 0.4F);
-        this.gear.yRot = netHeadYaw * Mth.DEG_TO_RAD * 0.5F;
+    public void setupAnim(GearlingEntity entity, float swing, float stride, float age, float yaw, float pitch) {
+        float step = Mth.sin(swing * 1.25F) * stride;
+        root.getChild("leg_left").xRot = step;
+        root.getChild("leg_right").xRot = -step;
+        chassis.zRot = step * 0.12F;
+        chassis.y = 15 - Math.abs(step) * 0.6F;
+        chassis.yRot = Mth.clamp(yaw, -22, 22) * Mth.DEG_TO_RAD;
+        chassis.getChild("gear").zRot = age * 0.17F + swing * 0.24F;
     }
 }

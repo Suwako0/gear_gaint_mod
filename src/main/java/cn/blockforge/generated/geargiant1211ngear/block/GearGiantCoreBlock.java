@@ -28,7 +28,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * 轴必须与方块状态中的 {@link #AXIS} 对齐，只有真实接入的传动网络才会把速度与应力传给核心。
  *
  * <p>核心只允许水平朝向（X/Z 轴）：接口贴图固定画在侧面，受力面也固定是侧面。
- * 刻意屏蔽 Y 轴——一是巨人召唤时会在核心正上方 2 格现身，顶面必须留空；
+ * 刻意屏蔽 Y 轴——一是巨人召唤时会在核心正上方现身，顶面必须留空；
  * 二是核心通常直接落地摆放，底面几乎无法搭接传动，若默认落在 Y 轴，
  * 玩家会发现能接动力的两个面（上/下）恰好都用不了。</p>
  */
@@ -40,8 +40,9 @@ public class GearGiantCoreBlock extends KineticBlock implements IBE<GearGiantCor
     public static final MapCodec<GearGiantCoreBlock> CODEC = simpleCodec(GearGiantCoreBlock::new);
 
     private static final VoxelShape SHAPE = Shapes.or(
-            box(1.0, 12.0, 1.0, 15.0, 16.0, 15.0),
-            box(3.0, 0.0, 3.0, 13.0, 12.0, 13.0));
+            box(1, 0, 1, 15, 3, 15),
+            box(2, 3, 2, 14, 12, 14),
+            box(1, 12, 1, 15, 16, 15));
 
     public GearGiantCoreBlock(Properties properties) {
         super(properties);

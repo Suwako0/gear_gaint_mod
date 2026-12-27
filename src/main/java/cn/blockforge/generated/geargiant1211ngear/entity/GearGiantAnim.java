@@ -2,11 +2,7 @@ package cn.blockforge.generated.geargiant1211ngear.entity;
 
 import net.minecraft.util.Mth;
 
-/**
- * 齿轮巨人的动作姿势编号：服务端战斗状态机在每次进出招式时通过实体数据同步给客户端，
- * 客户端模型据此播放对应关键帧动画。{@link #duration(int)} 必须与服务端各招式的
- * 状态时长保持一致（允许 ±2 刻误差，动画进度会被钳制到 0~1）。
- */
+/** 动画、预警与伤害均相对同一招式起始刻计算。 */
 public final class GearGiantAnim {
     public static final int NONE = 0;
     /** 近身砸击：双臂举过头顶蓄力。 */
@@ -15,19 +11,12 @@ public final class GearGiantAnim {
     public static final int MELEE_STRIKE = 2;
     public static final int CHARGE_WINDUP = 3;
     public static final int CHARGE_RUSH = 4;
-    /** 跳跃砸击：下蹲蓄力。 */
-    public static final int LEAP_CROUCH = 5;
-    /** 跳跃砸击：空中展体。 */
-    public static final int LEAP_AIR = 6;
-    /** 跳跃砸击：落地深蹲卸力。 */
-    public static final int LEAP_LAND = 7;
     /** 旋风横扫：整机自转。 */
     public static final int SPIN = 8;
     public static final int BARRAGE = 9;
     public static final int STEAM = 10;
     public static final int BEAM_WARM = 11;
     public static final int BEAM_FIRE = 12;
-    public static final int PULL = 13;
     /** 踩踏：抬腿跺地，触发地裂齿轮。 */
     public static final int STOMP = 14;
     /** 机械钩爪：右臂前探锁定目标（蓄力）。 */
@@ -39,33 +28,30 @@ public final class GearGiantAnim {
     /** 近身连招第二段：横摆背抽。 */
     public static final int MELEE_SWEEP = 18;
 
-    /** 各姿势的标称时长（刻），客户端用它把经过刻数折算成 0~1 的动画进度。 */
-    public static float duration(int pose) {
-        return switch (pose) {
-            case MELEE_WINDUP -> 18.0F;
-            case MELEE_STRIKE -> 10.0F;
-            case MELEE_SWEEP -> 10.0F;
-            case CHARGE_WINDUP -> 26.0F;
-            case CHARGE_RUSH -> 50.0F;
-            case LEAP_CROUCH -> 16.0F;
-            case LEAP_AIR -> 30.0F;
-            case LEAP_LAND -> 18.0F;
-            case SPIN -> 46.0F;
-            case BARRAGE -> 48.0F;
-            case STEAM -> 24.0F;
-            case BEAM_WARM -> 30.0F;
-            case BEAM_FIRE -> 50.0F;
-            case PULL -> 50.0F;
-            case STOMP -> 26.0F;
-            case HOOK_WINDUP -> 16.0F;
-            case HOOK_THROW -> 18.0F;
-            case HOOK_PULL -> 44.0F;
-            default -> 1.0F;
-        };
+    public record Frame(int pose, float elapsed, float length) {
+        public float progress() { return Mth.clamp(elapsed / length, 0, 1); }
     }
 
-    public static float progress(float elapsedTicks, int pose) {
-        return Mth.clamp(elapsedTicks / duration(pose), 0.0F, 1.0F);
+    public static Frame sample(GearGiantEntity entity, float partial) {
+        GearAttack plan = entity.plan();
+        float t = plan.elapsed(entity.level().getGameTime()) + partial;
+        int hit = plan.move().impact;
+        if (entity.isHookReeling()) return new Frame(HOOK_PULL, t - hit, 40);
+        return switch (plan.move()) {
+            case SLAM -> t < hit - 5 ? new Frame(MELEE_WINDUP, t, hit - 5)
+                    : t < hit + 5 ? new Frame(MELEE_STRIKE, t - hit + 5, 10)
+                    : new Frame(MELEE_SWEEP, t - hit - 5, 24);
+            case RUSH -> t < hit ? new Frame(CHARGE_WINDUP, t, hit) : new Frame(CHARGE_RUSH, t - hit, 20);
+            case SALVO -> new Frame(BARRAGE, t + 6, 60);
+            case HOOK -> t < hit - 5 ? new Frame(HOOK_WINDUP, t, hit - 5) : new Frame(HOOK_THROW, t - hit + 5, 10);
+            case PRESS -> t < hit ? new Frame(STOMP, t, hit) : new Frame(STEAM, t - hit, 45);
+            case VENTS -> new Frame(STOMP, t, 55);
+            case BEAM -> t < hit ? new Frame(BEAM_WARM, t, hit) : new Frame(BEAM_FIRE, t - hit, 36);
+            case FINALE -> t < hit ? new Frame(STEAM, t, hit)
+                    : t < GearAttack.ARMS_END ? new Frame(SPIN, t - hit, GearAttack.ARMS_END - hit)
+                    : new Frame(STOMP, t - GearAttack.ARMS_END, 25);
+            default -> new Frame(NONE, 0, 1);
+        };
     }
 
     /** 平滑收尾（开始快、结尾慢）。 */

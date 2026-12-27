@@ -53,8 +53,8 @@ public final class ModConfigs {
                         "在巨人下一次生成/读档时生效。")
                 .defineInRange("giantMovementSpeed", 0.30D, 0.05D, 1.0D);
         SKILL_DAMAGE_SCALE = builder
-                .comment("技能伤害倍率：作用于砸击震波、冲撞冲击波、蒸汽喷发、过载激光、",
-                        "地裂齿轮、齿轮弹幕、跳跃砸地、旋风横扫等所有招式附加伤害。")
+                .comment("技能伤害倍率：作用于横扫、双向冲压、过载激光、",
+                        "蒸汽喷口、齿轮弹幕、终末飞轮等技能伤害。")
                 .defineInRange("skillDamageScale", 1.75D, 0.0D, 10.0D);
         GIANT_PHASE_INVULN_TICKS = builder
                 .comment("转阶段无敌窗口时长（刻，20 刻 = 1 秒）。默认 40 = 2 秒；填 0 关闭。",
@@ -76,13 +76,13 @@ public final class ModConfigs {
                 .comment("机械钩爪冷却（刻，20 刻 = 1 秒）。三阶段自动缩短 25%。")
                 .defineInRange("giantHookCooldown", 300, 60, 1200);
         GEARLING_HEALING = builder
-                .comment("是否启用“齿轮仆从充能回血”：仆从存活时会持续把应力回灌给巨人。")
+                .comment("是否启用“齿轮仆从充能回血”：仆从连线时会持续把应力回灌给巨人。")
                 .define("gearlingHealing", true);
         GEARLING_HEAL_PER_SECOND = builder
                 .comment("每个与巨人保持连接的仆从，为巨人提供的每秒回血量（点/秒）。")
                 .defineInRange("gearlingHealPerSecond", 1.0D, 0.0D, 20.0D);
         GEARLING_HEAL_LINK_CAP = builder
-                .comment("回血计算最多计入的仆从数量（防止后期 6 只叠满过于夸张）。")
+                .comment("回血计算最多计入的仆从数量。")
                 .defineInRange("gearlingHealLinkCap", 4, 1, 12);
         builder.pop();
 

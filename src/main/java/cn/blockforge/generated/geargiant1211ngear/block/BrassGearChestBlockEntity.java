@@ -50,7 +50,7 @@ public class BrassGearChestBlockEntity extends BaseContainerBlockEntity implemen
         }
 
         @Override
-        protected void openerCountChanged(Level level, BlockPos pos, BlockState state, int count, int oldCount) {
+        protected void openerCountChanged(Level level, BlockPos pos, BlockState state, int oldCount, int count) {
             level.blockEvent(pos, state.getBlock(), EVENT_SET_OPEN_COUNT, count);
         }
 

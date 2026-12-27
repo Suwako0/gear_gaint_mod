@@ -1,6 +1,7 @@
 package cn.blockforge.generated.geargiant1211ngear;
 
 import cn.blockforge.generated.geargiant1211ngear.client.BossMusicHandler;
+import cn.blockforge.generated.geargiant1211ngear.client.GearGiantBar;
 import cn.blockforge.generated.geargiant1211ngear.client.MechanicalHookHud;
 import cn.blockforge.generated.geargiant1211ngear.client.ModClientEvents;
 import cn.blockforge.generated.geargiant1211ngear.config.ModConfigs;
@@ -51,6 +52,7 @@ public final class GeneratedMod {
             modBus.addListener(ModClientEvents::registerItemProperties);
             modBus.addListener(ModClientEvents::registerPonder);
             NeoForge.EVENT_BUS.addListener(BossMusicHandler::onClientTick);
+            NeoForge.EVENT_BUS.addListener(GearGiantBar::render);
             NeoForge.EVENT_BUS.addListener(MechanicalHookHud::onRenderGuiLayerPre);
             NeoForge.EVENT_BUS.addListener(MechanicalHookHud::onRenderGuiPost);
         }

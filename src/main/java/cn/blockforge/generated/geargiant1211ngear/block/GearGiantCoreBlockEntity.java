@@ -9,8 +9,6 @@ import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.particles.BlockParticleOption;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -48,7 +46,6 @@ public class GearGiantCoreBlockEntity extends KineticBlockEntity {
     /** 巨人存在性检查的节流计数与缓存结果：避免每刻都在 96 格范围内做实体查询。 */
     private int bossCheckTimer;
     private boolean bossNearbyCached;
-    private boolean lastCharging;
     /** 放置核心的玩家；只有这名玩家在首次以有效 Create 动力激活核心时获得进度。 */
     private UUID activator;
 
@@ -93,7 +90,7 @@ public class GearGiantCoreBlockEntity extends KineticBlockEntity {
         // 因而不会把“看似连接但动力不足”的网络误判成有效输入。
         float speed = Math.abs(this.getSpeed());
         boolean spinning = speed >= MIN_ROTATION_RPM;
-        if (this.bossCheckTimer-- <= 0) {
+        if (spinning && this.bossCheckTimer-- <= 0) {
             this.bossCheckTimer = 20;
             this.bossNearbyCached = bossNearby(level, pos);
         }
@@ -113,9 +110,17 @@ public class GearGiantCoreBlockEntity extends KineticBlockEntity {
             this.syncCharging(level, pos, state, true);
             this.chargeFx(level, pos);
             if (this.charge >= CHARGE_TOTAL) {
-                this.summon(level, pos);
+                // Two motors can fill on the same tick, after the last cached proximity check.
+                this.bossNearbyCached = bossNearby(level, pos);
+                if (!this.bossNearbyCached) {
+                    if (this.summon(level, pos)) {
+                        this.cooldown = SUMMON_COOLDOWN;
+                    } else {
+                        AnnounceUtil.actionBar(level, Vec3.atCenterOf(pos), 32,
+                                Component.translatable("gear_giant.core.blocked"));
+                    }
+                }
                 this.charge = 0;
-                this.cooldown = SUMMON_COOLDOWN;
                 this.syncCharging(level, pos, state, false);
             }
         } else if (this.charge > 0) {
@@ -148,32 +153,21 @@ public class GearGiantCoreBlockEntity extends KineticBlockEntity {
     }
 
     private void chargeFx(ServerLevel level, BlockPos pos) {
-        if (this.charge % 8 == 0) {
-            Vec3 center = Vec3.atCenterOf(pos).add(0.0, 0.9, 0.0);
-            level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
-                    center.x, center.y, center.z, 2, 0.45, 0.25, 0.45, 0.0);
-        }
         if (this.charge % 24 == 0) {
             level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.7F,
                     0.8F + (this.charge / (float) CHARGE_TOTAL) * 0.8F);
         }
     }
 
-    private void summon(ServerLevel level, BlockPos pos) {
-        BlockPos spawnPos = pos.above(2);
-        while (spawnPos.getY() < level.getMaxBuildHeight() - 4 && !level.isEmptyBlock(spawnPos)) {
-            spawnPos = spawnPos.above();
-        }
+    private boolean summon(ServerLevel level, BlockPos pos) {
         GearGiantEntity giant = ModEntities.GEAR_GIANT.get().create(level);
-        if (giant == null) {
-            return;
-        }
-        giant.setPos(spawnPos.getX() + 0.5, spawnPos.getY(), spawnPos.getZ() + 0.5);
-        level.addFreshEntity(giant);
+        if (giant == null) return false;
+        giant.setPos(Vec3.atBottomCenterOf(pos.above()));
+        if (giant.getBoundingBox().maxY > level.getMaxBuildHeight() || !level.noCollision(giant)) return false;
+        giant.wake();
+        if (!level.addFreshEntity(giant)) return false;
 
         level.playSound(null, pos, SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 1.6F, 0.7F);
-        level.sendParticles(ParticleTypes.PORTAL,
-                pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5, 40, 0.7, 0.7, 0.7, 0.05);
         AnnounceUtil.broadcastTitle(level, Vec3.atCenterOf(pos), 96.0,
                 Component.translatable("gear_giant.summon.title"),
                 Component.translatable("gear_giant.summon.subtitle"),
@@ -182,47 +176,30 @@ public class GearGiantCoreBlockEntity extends KineticBlockEntity {
         // 核心已完成使命：短暂过载后爆碎消失（纯声光，不破坏地形、不伤人）。
         this.explodeTimer = SHATTER_DELAY;
         this.setChanged();
+        return true;
     }
 
-    /** 爆碎前的过载抖动：闪烁火花 + 越来越急的金属声。 */
+    /** 巨人启动时伴随逐渐升调的金属声。 */
     private void shatterWarning(ServerLevel level, BlockPos pos) {
         if (this.explodeTimer % 6 == 0) {
-            Vec3 center = Vec3.atCenterOf(pos);
-            level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
-                    center.x, center.y, center.z, 6, 0.5, 0.5, 0.5, 0.28);
             float f = 1.0F - this.explodeTimer / (float) SHATTER_DELAY;
             level.playSound(null, pos, SoundEvents.METAL_PRESSURE_PLATE_CLICK_ON,
                     SoundSource.BLOCKS, 0.8F, 0.8F + f * 1.4F);
         }
     }
 
-    /** 过载爆碎：一次性声光 + 碎块粒子，只移除核心本身，周边地形毫发无损。 */
+    /** 过载爆碎：一次性声光，只移除核心本身，周边地形毫发无损。 */
     private void detonate(ServerLevel level, BlockPos pos) {
-        Vec3 center = Vec3.atCenterOf(pos).add(0.0, 0.35, 0.0);
         level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE.value(),
                 SoundSource.BLOCKS, 1.5F, 0.6F);
         level.playSound(null, pos, SoundEvents.ANVIL_BREAK, SoundSource.BLOCKS, 1.4F, 0.8F);
-        level.sendParticles(ParticleTypes.EXPLOSION_EMITTER,
-                center.x, center.y, center.z, 2, 0.0, 0.0, 0.0, 0.0);
-        level.sendParticles(ParticleTypes.LARGE_SMOKE,
-                center.x, center.y, center.z, 45, 0.7, 0.6, 0.7, 0.09);
-        level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
-                center.x, center.y, center.z, 70, 0.85, 0.7, 0.85, 0.4);
-        level.sendParticles(ParticleTypes.POOF,
-                center.x, center.y, center.z, 20, 0.5, 0.45, 0.5, 0.12);
-        BlockState self = level.getBlockState(pos);
-        if (self.is(ModBlocks.GEAR_GIANT_CORE.get())) {
-            level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, self),
-                    center.x, center.y, center.z, 40, 0.45, 0.4, 0.45, 0.16);
-        }
         AnnounceUtil.actionBar(level, Vec3.atCenterOf(pos), 64.0,
                 Component.translatable("gear_giant.core.shattered"));
         level.destroyBlock(pos, false, null);
     }
 
     private void syncCharging(ServerLevel level, BlockPos pos, BlockState state, boolean charging) {
-        if (this.lastCharging != charging) {
-            this.lastCharging = charging;
+        if (state.getValue(GearGiantCoreBlock.CHARGING) != charging) {
             level.setBlock(pos, state.setValue(GearGiantCoreBlock.CHARGING, charging), 2);
             this.setChanged();
         }

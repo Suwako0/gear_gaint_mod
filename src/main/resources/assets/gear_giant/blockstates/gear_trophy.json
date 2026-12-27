@@ -1,5 +1,8 @@
 {
   "variants": {
-    "": { "model": "gear_giant:block/gear_trophy" }
+    "facing=north": { "model": "gear_giant:block/gear_trophy" },
+    "facing=east": { "model": "gear_giant:block/gear_trophy", "y": 90 },
+    "facing=south": { "model": "gear_giant:block/gear_trophy", "y": 180 },
+    "facing=west": { "model": "gear_giant:block/gear_trophy", "y": 270 }
   }
 }
