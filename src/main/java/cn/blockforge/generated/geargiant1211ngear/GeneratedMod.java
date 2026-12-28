@@ -24,8 +24,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 
 /**
- * gear_giant：依赖 Create（机械动力）的齿轮巨人 BOSS 模组。
- * 合成并放置“齿轮巨人核心”，向其相邻动力轴输入旋转应力即可唤醒三阶段齿轮巨人。
+ * gear_giant
  */
 @Mod(GeneratedMod.MOD_ID)
 public final class GeneratedMod {

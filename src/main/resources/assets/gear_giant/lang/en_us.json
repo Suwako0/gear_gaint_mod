@@ -44,7 +44,7 @@
   "gear_giant.ponder.gear_giant_core.text_4": "Any source works - hand crank, water wheel, steam engine - as long as the network runs at 16 RPM or more.",
   "gear_giant.ponder.gear_giant_core.text_5": "With enough stress the core charges for about 10 seconds; an overstressed network will not charge at all.",
   "gear_giant.ponder.gear_giant_core.text_6": "When it is full the Gear Giant appears, and the core overloads and shatters without damaging the terrain.",
-  "gear_giant.shift.2": "Twin relays coming online",
+  "gear_giant.shift.2": "Relay squad deploying",
   "gear_giant.shift.3": "Evade the blades, then vacate the hub",
   "gear_giant.shield.break": "§aPower cut! The Giant takes 1.5× damage",
   "gear_giant.bar.start": "%s  ·  Ignition",
@@ -59,8 +59,17 @@
   "gear_giant.warn.hook": "§6Grapple  §fSidestep or block",
   "gear_giant.warn.press": "§6Double Press  §fMove out, then back in",
   "gear_giant.warn.beam": "§cCutting Beam  §fClear the sightline",
-  "gear_giant.warn.finale": "§cLast Revolution  §fDodge the arms, then leave the hub!",
+  "gear_giant.warn.finale": "§cLast Revolution  §fFollow the blades. Watch for hub overload!",
   "gear_giant.warn.sweep": "§6Low Sweep  §fJump or back away",
   "gear_giant.warn.hub": "§cHub Press  §fLeave the inner ring!",
-  "gear_giant.core.blocked": "§6Clear a 3×4×3 space above the core for the Giant to emerge"
+  "gear_giant.core.blocked": "§6Clear a 3×4×3 space above the core for the Giant to emerge",
+  "gear_giant.warn.traction": "§6Magnetic Draw  §fSneak to brace or take cover!",
+  "gear_giant.warn.crush": "§cDraw released  §fSprint out of the inner ring!",
+  "gear_giant.warn.tremor": "§6Double Tremor  §fJump over both waves",
+  "gear_giant.warn.shear": "§6Shear Array  §fAvoid orange lanes and prepare to switch",
+  "gear_giant.warn.swap": "§6Lanes shifting  §fMove into a spent lane",
+  "gear_giant.warn.pulse": "§cHub overload  §fFollow the blades out of the red ring!",
+  "gear_giant.warn.salvo": "§6Gear Barrage  §fMove between volleys!",
+  "gear_giant.warn.crown": "§cGear Crown  §fLeave the blast zone!",
+  "gear_giant.warn.relay": "§6Relay Cannon  §fLeave the mark or destroy all links!"
 }

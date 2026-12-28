@@ -44,7 +44,7 @@
   "gear_giant.ponder.gear_giant_core.text_4": "动力源不限：手摇轮、水车、蒸汽机、引擎都行，只要网络实际转速达到 16 RPM。",
   "gear_giant.ponder.gear_giant_core.text_5": "应力足够时核心开始充能，持续约 10 秒；网络过载（红烟）时不会充能。",
   "gear_giant.ponder.gear_giant_core.text_6": "充能完成：齿轮巨人现身，核心随后过载爆碎消失，不会破坏周围地形。",
-  "gear_giant.shift.2": "双联供能即将接入",
+  "gear_giant.shift.2": "供能小队即将接入",
   "gear_giant.shift.3": "避开旋臂，小心轴心重压",
   "gear_giant.shield.break": "§a供能中断！巨人停机，受到 1.5 倍伤害",
   "gear_giant.bar.start": "%s  ·  点火",
@@ -59,8 +59,17 @@
   "gear_giant.warn.hook": "§6牵引爪  §f侧闪或举盾格挡",
   "gear_giant.warn.press": "§6双向冲压  §f先出内圈，再回轴心",
   "gear_giant.warn.beam": "§c熔断射线  §f离开瞄准线",
-  "gear_giant.warn.finale": "§c终末飞轮  §f先躲旋臂，停转后撤出中心！",
+  "gear_giant.warn.finale": "§c终末飞轮  §f跟随旋臂，注意轴心过载！",
   "gear_giant.warn.sweep": "§6低位横扫  §f跳跃或退开",
   "gear_giant.warn.hub": "§c轴心重压  §f立刻撤出内圈！",
-  "gear_giant.core.blocked": "§6巨人无法展开，请清空核心上方 3×4×3 的空间"
+  "gear_giant.core.blocked": "§6巨人无法展开，请清空核心上方 3×4×3 的空间",
+  "gear_giant.warn.traction": "§6应力牵引  §f潜行抵抗或躲到掩体后！",
+  "gear_giant.warn.crush": "§c牵引结束  §f冲出内圈！",
+  "gear_giant.warn.tremor": "§6双重震波  §f连续跳过两道齿浪",
+  "gear_giant.warn.shear": "§6交错铡阵  §f避开橙色刀轨，准备换位",
+  "gear_giant.warn.swap": "§6刀轨交错  §f移入刚落刀的位置",
+  "gear_giant.warn.pulse": "§c轴心过载  §f跟随旋臂，撤出红圈！",
+  "gear_giant.warn.salvo": "§6齿轮弹幕  §f左右交射，每波换位！",
+  "gear_giant.warn.crown": "§c飞轮合围  §f离开红圈，警惕余爆！",
+  "gear_giant.warn.relay": "§6应力炮锁定  §f撤出标记圈，击破仆从可打断"
 }

@@ -19,6 +19,8 @@ import net.minecraft.world.phys.HitResult;
 
 /** 齿轮弹幕：旋转着飞出的机械齿轮，独立三维模型由客户端渲染。 */
 public class GearProjectileEntity extends ThrowableItemProjectile {
+    private static final EntityDataAccessor<Boolean> OVERCHARGED =
+            SynchedEntityData.defineId(GearProjectileEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Float> DATA_DAMAGE =
             SynchedEntityData.defineId(GearProjectileEntity.class, EntityDataSerializers.FLOAT);
 
@@ -38,12 +40,16 @@ public class GearProjectileEntity extends ThrowableItemProjectile {
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(DATA_DAMAGE, 5.0F);
+        builder.define(OVERCHARGED, false);
     }
 
     /** 命中伤害（由发射方按 skillDamageScale 折算后写入，随实体数据同步）。 */
     public void setGearDamage(float damage) {
         this.entityData.set(DATA_DAMAGE, Math.max(0.0F, damage));
     }
+
+    public void setOvercharged(boolean active) { entityData.set(OVERCHARGED, active); }
+    public boolean isOvercharged() { return entityData.get(OVERCHARGED); }
 
     public float getGearDamage() {
         return this.entityData.get(DATA_DAMAGE);
@@ -57,18 +63,18 @@ public class GearProjectileEntity extends ThrowableItemProjectile {
 
     @Override
     protected double getDefaultGravity() {
-        return 0.025;
+        return 0;
     }
 
     @Override
     protected boolean canHitEntity(Entity entity) {
-        return !(entity instanceof GearGiantEntity || entity instanceof GearlingEntity)
+        return !(entity instanceof GearGiantEntity || entity instanceof GearlingEntity || entity instanceof GearProjectileEntity)
                 && super.canHitEntity(entity);
     }
 
     @Override
     public void tick() {
-        if (!level().isClientSide && (tickCount > 80 || getOwner() instanceof GearGiantEntity boss
+        if (!level().isClientSide && (tickCount > 48 || getOwner() instanceof GearGiantEntity boss
                 && (!boss.isAlive() || boss.isStaggered() || boss.isPhaseInvulnerable()))) {
             discard();
             return;

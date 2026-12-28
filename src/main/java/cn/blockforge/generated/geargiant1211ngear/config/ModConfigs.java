@@ -38,7 +38,7 @@ public final class ModConfigs {
                         "默认 1000 点；调小则整场战斗更快结束。")
                 .defineInRange("giantMaxHealth", 1000, 20, 10_000_000);
         GIANT_ATTACK_DAMAGE = builder
-                .comment("齿轮巨人的基础攻击力（点）：徒手砸击与冲撞撞击的伤害都从它出发。",
+                .comment("齿轮巨人的基础攻击力（点）：落锤、冲撞的阶段倍率分别为 1.1、1.2、1.3，最终再乘 0.8。",
                         "在巨人下一次生成/读档时生效。")
                 .defineInRange("giantAttackDamage", 14, 1, 1000);
         GIANT_ARMOR = builder
@@ -53,8 +53,8 @@ public final class ModConfigs {
                         "在巨人下一次生成/读档时生效。")
                 .defineInRange("giantMovementSpeed", 0.30D, 0.05D, 1.0D);
         SKILL_DAMAGE_SCALE = builder
-                .comment("技能伤害倍率：作用于横扫、双向冲压、过载激光、",
-                        "蒸汽喷口、齿轮弹幕、终末飞轮等技能伤害。")
+                .comment("技能伤害倍率（最终再乘 0.8）：作用于横扫、双向冲压、过载激光、",
+                        "蒸汽喷口、齿轮弹幕、双重震波、牵引重压、交错铡阵和终末飞轮等技能伤害。")
                 .defineInRange("skillDamageScale", 1.75D, 0.0D, 10.0D);
         GIANT_PHASE_INVULN_TICKS = builder
                 .comment("转阶段无敌窗口时长（刻，20 刻 = 1 秒）。默认 40 = 2 秒；填 0 关闭。",
@@ -64,7 +64,7 @@ public final class ModConfigs {
                 .comment("是否启用机械钩爪：巨人向远处放风筝的玩家掷爪，命中后拖到脚下甩摔。")
                 .define("giantHookEnabled", true);
         GIANT_HOOK_DAMAGE = builder
-                .comment("机械钩爪的基础伤害（命中一下 + 甩摔 ×0.8），仍会再乘 skillDamageScale。")
+                .comment("机械钩爪的基础伤害（命中一下 + 甩摔 ×0.8），再乘 1.2 和 skillDamageScale。")
                 .defineInRange("giantHookDamage", 5, 0, 40);
         GIANT_HOOK_RANGE = builder
                 .comment("机械钩爪的出手距离上限（格）。目标太远时不会尝试出爪。")

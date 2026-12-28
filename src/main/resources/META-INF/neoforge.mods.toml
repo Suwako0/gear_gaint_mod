@@ -6,7 +6,8 @@ modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 authors="Suwako"
-description='''Gear Giant：依赖 Create（机械动力）的齿轮巨人 BOSS 模组。合成"齿轮巨人核心"祭台方块，向相邻动力轴输入旋转应力即可唤醒三阶段齿轮巨人；躲开重锤与横扫，诱导巨人冲锋撞墙，击溃供能仆从，挑战终末飞轮。'''
+logoFile="gear_giant.png"
+description='''A Create addon that lets you awaken the Gear Giant with rotational power and face a three-phase boss fight with linked minions, sweeping beams, and a spinning flywheel.'''
 [[dependencies.${mod_id}]]
 modId="neoforge"
 type="required"

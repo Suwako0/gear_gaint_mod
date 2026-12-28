@@ -4,6 +4,7 @@ import cn.blockforge.generated.geargiant1211ngear.block.GearGiantCoreBlock;
 import cn.blockforge.generated.geargiant1211ngear.config.ModConfigs;
 import cn.blockforge.generated.geargiant1211ngear.entity.GearAttack;
 import cn.blockforge.generated.geargiant1211ngear.entity.GearGiantEntity;
+import cn.blockforge.generated.geargiant1211ngear.entity.GearProjectileEntity;
 import cn.blockforge.generated.geargiant1211ngear.entity.GearlingEntity;
 import cn.blockforge.generated.geargiant1211ngear.entity.HookClawEntity;
 import cn.blockforge.generated.geargiant1211ngear.registry.ModBlocks;
@@ -14,6 +15,8 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
@@ -75,9 +78,18 @@ public final class GearGiantGameTests {
         });
     }
 
+    private static void checkDamage(GameTestHelper test, GearGiantEntity giant, double phaseScale) {
+        double attack = giant.getAttributeValue(Attributes.ATTACK_DAMAGE);
+        double expected = attack * phaseScale * 0.8;
+        test.assertTrue(Math.abs(giant.meleeDamage() - expected) < 0.001, "Wrong melee damage");
+        double skill = 7 * ModConfigs.SKILL_DAMAGE_SCALE.get() * 0.8;
+        test.assertTrue(Math.abs(giant.scaledSkillDamage(7) - skill) < 0.001, "Wrong skill damage");
+    }
+
     @GameTest(template = "foundry", timeoutTicks = 330)
     public static void transmission(GameTestHelper test) {
         var giant = test.spawn(ModEntities.GEAR_GIANT.get(), 7, 4, 7);
+        checkDamage(test, giant, 1.1);
         giant.setHealth(giant.getMaxHealth() * 0.49F);
         int shift = ModConfigs.GIANT_PHASE_INVULN_TICKS.get();
         test.runAtTickTime(4, () -> {
@@ -91,17 +103,33 @@ public final class GearGiantGameTests {
                 && !giant.isPhaseInvulnerable(), "Exposure must last 60 ticks after shifting"));
         test.runAtTickTime(shift + 66, () -> {
             test.assertTrue(giant.isShieldActive(), "Second phase did not deploy");
+            test.assertTrue(giant.plan().move() == GearAttack.Move.TRACTION, "Missing second-phase opening pull");
             var servants = test.getLevel().getEntitiesOfClass(GearlingEntity.class,
                     giant.getBoundingBox().inflate(9), s -> s.belongsTo(giant));
-            test.assertTrue(servants.size() == 2, "Wrong number of links");
+            checkDamage(test, giant, 1.2);
+            test.assertTrue(servants.size() == 3, "Wrong number of links");
+            test.assertTrue(servants.stream().allMatch(s -> s.getAttributeValue(Attributes.ATTACK_DAMAGE) == 5),
+                    "Wrong Gearling attack damage");
+            test.assertTrue(servants.stream().allMatch(s -> s.getHealth() == 64 && s.getMaxHealth() == 64),
+                    "Summons must start with 64 health");
+            test.assertFalse(giant.hasEffect(MobEffects.DAMAGE_RESISTANCE), "Resistance before phase three");
             servants.forEach(GearlingEntity::discard);
         });
         test.runAtTickTime(shift + 76, () -> {
             test.assertTrue(!giant.isShieldActive() && giant.isStaggered(), "Link break did not stall the boss");
+            test.assertTrue(giant.plan().move() == GearAttack.Move.IDLE, "Interrupted pull was restarted");
             giant.setHealth(giant.getMaxHealth() * 0.24F);
         });
         test.runAtTickTime(shift + 81, () -> {
             test.assertTrue(giant.getGiantPhase() == 3 && !giant.isShieldActive(), "Final phase failed");
+            checkDamage(test, giant, 1.3);
+            var resistance = giant.getEffect(MobEffects.DAMAGE_RESISTANCE);
+            test.assertTrue(resistance != null && resistance.getAmplifier() == 0 && resistance.isInfiniteDuration()
+                    && !resistance.isVisible(), "Expected permanent Resistance I without particles");
+            giant.removeEffect(MobEffects.DAMAGE_RESISTANCE);
+        });
+        test.runAtTickTime(shift + 84, () -> {
+            test.assertTrue(giant.hasEffect(MobEffects.DAMAGE_RESISTANCE), "Resistance did not return after removal");
             test.succeed();
         });
     }
@@ -159,7 +187,129 @@ public final class GearGiantGameTests {
         });
     }
 
-    @GameTest(template = "foundry", timeoutTicks = 160)
+    @GameTest(template = "foundry", timeoutTicks = 720)
+    public static void pullOnlyOnSecondPhaseEntry(GameTestHelper test) {
+        var boss = test.spawn(ModEntities.GEAR_GIANT.get(), 7, 4, 7);
+        boss.setHealth(boss.getMaxHealth() * 0.49F);
+        int transition = ModConfigs.GIANT_PHASE_INVULN_TICKS.get() + 60;
+        test.runAtTickTime(transition + 10, () ->
+                test.assertTrue(boss.plan().move() == GearAttack.Move.TRACTION, "Pull must start on deployment"));
+        test.runAtTickTime(transition + 110, () -> {
+            test.assertTrue(boss.plan().move() == GearAttack.Move.IDLE, "Opening pull did not finish");
+            boss.setHealth(boss.getMaxHealth() * 0.24F);
+        });
+        test.runAtTickTime(transition * 2 + 125, () -> {
+            test.assertTrue(boss.getGiantPhase() == 3 && boss.canAttackNow(), "Third phase did not start");
+            test.assertFalse(boss.plan().move() == GearAttack.Move.TRACTION, "Third phase repeated the pull");
+            test.succeed();
+        });
+    }
+
+    @GameTest(template = "foundry")
+    public static void traction(GameTestHelper test) {
+        var a = new GearAttack(GearAttack.Move.TRACTION, 0, Vec3.ZERO, new Vec3(1, 0, 0));
+        var at = new Vec3(9, 0, 0);
+        var v = new Vec3(0, 0.32, 0.12);
+        Vec3 pulled = a.traction(at, v, false);
+        test.assertTrue(pulled.x < 0 && pulled.y == v.y && pulled.z == v.z, "Pull broke jump or strafe");
+        test.assertTrue(a.traction(at, v, true).x > pulled.x, "Sneaking must reduce traction");
+        test.assertTrue(a.traction(at.scale(3), v, false).equals(v), "Pulled player outside radius");
+        test.assertTrue(a.traction(Vec3.ZERO, v, false).equals(v), "Pulled player through hub");
+        test.succeed();
+    }
+
+    @GameTest(template = "foundry")
+    public static void movingHazards(GameTestHelper test) {
+        var target = new Vec3(7, 0, 7);
+        var a = new GearAttack(GearAttack.Move.SHEAR, 0, Vec3.ZERO, target);
+        test.assertTrue(a.inLane(target, false) && !a.inLane(target, true), "Lane swap did not open the center");
+        for (int pass = 0; pass < 2; pass++) {
+            int impact = pass == 0 ? a.move().impact : GearAttack.SHEAR_SHIFT;
+            test.assertTrue(GearAttack.bladeHeight(GearAttack.shearTime(pass, impact)) < 0.1,
+                    "Blade missed its impact frame");
+            test.assertTrue(GearAttack.bladeHeight(GearAttack.shearTime(pass, impact - 6)) > 3,
+                    "Blade obstructed warning");
+        }
+        Vec3 side = a.lane(1, 4);
+        test.assertTrue(!a.inLane(side, false) && a.inLane(side, true), "Rotated lane mismatch");
+        test.assertFalse(a.inLane(a.lane(0, 10), false), "Hit beyond end of blade");
+        var spin = new GearAttack(GearAttack.Move.FINALE, 0, Vec3.ZERO, target);
+        int passes = 0;
+        boolean inside = false;
+        for (int t = spin.move().impact; t < GearAttack.ARMS_END; t++) {
+            boolean hit = spin.inArm(new Vec3(17, 0, 0), t);
+            if (hit && !inside) passes++;
+            inside = hit;
+            test.assertFalse(spin.inArm(new Vec3(1, 0, 0), t), "Arm reached inside hub");
+        }
+        test.assertTrue(passes == 5, "Expected five separate blade passes");
+        test.succeed();
+    }
+
+    @GameTest(template = "foundry", timeoutTicks = 150)
+    public static void staggeredVolleys(GameTestHelper test) {
+        var boss = test.spawn(ModEntities.GEAR_GIANT.get(), 7, 4, 7);
+        var level = test.getLevel();
+        int start = 16;
+        test.runAtTickTime(start, () -> {
+            Vec3 origin = boss.position();
+            var a = new GearAttack(GearAttack.Move.SALVO, level.getGameTime(), origin, origin.add(0, 1, 9));
+            boss.setPlan(a);
+            test.assertTrue(a.port(0, 0).x < origin.x && a.port(1, 0).x > origin.x, "Fan ports not mirrored");
+            test.assertTrue(a.port(2, 0).y > a.port(2, 4).y, "Crown must arch above the boss");
+            test.assertTrue(a.shotDirection(2, 4).x > 0 && a.shotDirection(2, -4).x < 0, "No crossfire");
+        });
+        int[] releases = {22, 44, 66, 69, 72, 75, 78};
+        int[] expected = {7, 7, 2, 2, 2, 2, 1};
+        for (int i = 0; i < releases.length; i++) {
+            int batch = i;
+            test.runAtTickTime(start + releases[i] + 2, () -> {
+                var gears = level.getEntitiesOfClass(GearProjectileEntity.class, boss.getBoundingBox().inflate(10),
+                        gear -> gear.getOwner() == boss && gear.tickCount < 3);
+                test.assertTrue(gears.size() == expected[batch], "Missing gears on batch " + batch + ": " + gears.size());
+                double damage = (batch >= 2 ? 6.5 : 5.5) * ModConfigs.SKILL_DAMAGE_SCALE.get() * 0.8;
+                test.assertTrue(gears.stream().allMatch(gear -> Math.abs(gear.getGearDamage() - damage) < 0.001),
+                        "Barrage damage did not scale exactly once");
+                test.assertTrue(gears.stream().allMatch(gear -> gear.isOvercharged() == (batch >= 2)),
+                        "Wrong gear type on batch " + batch);
+            });
+        }
+        int last = GearAttack.fireTick(2, 0);
+        test.runAtTickTime(start + last + 3, () -> boss.expose(40));
+        test.runAtTickTime(start + last + 6, () -> {
+            test.assertTrue(boss.plan().move() == GearAttack.Move.IDLE, "Blast survived interrupt");
+            test.assertTrue(level.getEntitiesOfClass(GearProjectileEntity.class, boss.getBoundingBox().inflate(50),
+                    gear -> gear.getOwner() == boss).isEmpty(), "Detached barrage after stagger");
+            test.succeed();
+        });
+    }
+
+    @GameTest(template = "foundry", timeoutTicks = 340)
+    public static void interruptRelay(GameTestHelper test) {
+        var boss = test.spawn(ModEntities.GEAR_GIANT.get(), 7, 4, 7);
+        var level = test.getLevel();
+        int start = ModConfigs.GIANT_PHASE_INVULN_TICKS.get() + 70;
+        boss.setHealth(boss.getMaxHealth() * 0.48F);
+        test.runAtTickTime(start, () -> {
+            var origin = boss.position();
+            test.assertTrue(boss.isShieldActive(), "No shield");
+            boss.setPlan(new GearAttack(GearAttack.Move.SALVO, level.getGameTime(), origin, origin.add(0, 1, 6)));
+            boss.setRelay(new GearAttack(GearAttack.Move.RELAY, level.getGameTime(), origin, origin.add(3, 0, 0)));
+        });
+        test.runAtTickTime(start + 12, () -> {
+            test.assertTrue(boss.relay().move() == GearAttack.Move.RELAY && boss.plan().move() == GearAttack.Move.SALVO,
+                    "Cannon displaced primary attack");
+            level.getEntitiesOfClass(GearlingEntity.class, boss.getBoundingBox().inflate(12),
+                    gear -> gear.belongsTo(boss)).forEach(GearlingEntity::discard);
+        });
+        test.runAtTickTime(start + 19, () -> {
+            test.assertTrue(boss.relay().move() == GearAttack.Move.IDLE && boss.plan().move() == GearAttack.Move.IDLE
+                    && boss.isStaggered(), "Shield break left cannon or main attack active");
+            test.succeed();
+        });
+    }
+
+    @GameTest(template = "foundry", timeoutTicks = 300)
     public static void finalStall(GameTestHelper test) {
         var giant = test.spawn(ModEntities.GEAR_GIANT.get(), 7, 4, 7);
         test.runAtTickTime(15, () -> {

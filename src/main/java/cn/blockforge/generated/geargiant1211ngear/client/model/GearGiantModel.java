@@ -1,5 +1,6 @@
 package cn.blockforge.generated.geargiant1211ngear.client.model;
 
+import cn.blockforge.generated.geargiant1211ngear.entity.GearAttack;
 import cn.blockforge.generated.geargiant1211ngear.entity.GearGiantAnim;
 import cn.blockforge.generated.geargiant1211ngear.entity.GearGiantEntity;
 import net.minecraft.client.model.HierarchicalModel;
@@ -208,10 +209,47 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
                 this.stackRight.xRot = -0.9F;
                 this.root.zRot = Mth.sin(pt * 0.6F) * 0.02F + Mth.sin(pt * 2.3F) * 0.008F;
             }
+            case GearGiantAnim.TRACTION -> {
+                float rise = GearGiantAnim.easeOut(Math.min(pt / 22, 1));
+                float pull = Mth.clamp((pt - 24) / 36, 0, 1);
+                float reel = Mth.sin(pull * Mth.PI * 6) * 0.14F;
+                armLeft.xRot = armRight.xRot = -rise * (1.35F + pull * 0.35F + reel);
+                armLeft.zRot = -rise * (1.4F - pull * 1.2F);
+                armRight.zRot = -armLeft.zRot;
+                body.xRot = 0.22F * rise - 0.5F * pull;
+                body.y += 1.1F * rise;
+                legLeft.zRot = -0.24F * rise;
+                legRight.zRot = -legLeft.zRot;
+                stackLeft.xRot = stackRight.xRot = -0.55F * pull;
+            }
+            case GearGiantAnim.POUND -> {
+                // Drop both pistons on the damage tick, then return to the idle pose.
+                float raised = GearGiantAnim.easeOut((pt + 20) / 16) * (1 - GearGiantAnim.easeInOut((pt + 4) / 5));
+                float recoil = GearGiantAnim.easeOut((pt + 3) / 4) * (1 - GearGiantAnim.easeOut(pt / 12));
+                armLeft.xRot = armRight.xRot = -2.8F * raised - 0.85F * recoil;
+                armLeft.zRot = -0.55F * raised;
+                armRight.zRot = -armLeft.zRot;
+                body.xRot = -0.25F * raised + 0.68F * recoil;
+                body.y += -1.5F * raised + 3.5F * recoil;
+                head.xRot = -0.4F * recoil;
+                root.zRot = Mth.sin(pt * 2) * recoil * 0.045F;
+            }
+            case GearGiantAnim.SHEAR_LEFT, GearGiantAnim.SHEAR_RIGHT -> {
+                float wind = GearGiantAnim.easeOut((pt + 24) / 18);
+                float cut = GearGiantAnim.easeInOut((pt + 4) / 6);
+                float reach = wind * (1 - GearGiantAnim.easeInOut(pt / 12));
+                float swing = (1.1F - 1.85F * cut) * reach;
+                boolean left = pose == GearGiantAnim.SHEAR_LEFT;
+                var arm = left ? armLeft : armRight;
+                arm.xRot = -1.48F * reach;
+                arm.yRot = left ? swing : -swing;
+                body.yRot = (left ? 0.55F : -0.55F) * swing;
+                body.xRot = 0.35F * cut * reach;
+                head.yRot = -body.yRot;
+            }
             case GearGiantAnim.SPIN -> {
-                float e = GearGiantAnim.easeInOut(t);
-                float extend = GearGiantAnim.easeOut(Mth.clamp(t / 0.18F, 0.0F, 1.0F)); // 起手先展臂再起飞
-                this.root.yRot = -(float) (Math.PI * 2.0) * 2.0F * e;   // 整机自转两圈
+                float extend = GearGiantAnim.easeOut(Mth.clamp(t / 0.045F, 0.0F, 1.0F)); // 起手先展臂再起飞
+                this.root.yRot = -(float) GearAttack.rotation(t);
                 this.armLeft.xRot = Mth.sin(pt * 0.7F) * 0.15F * extend;
                 this.armRight.xRot = -this.armLeft.xRot;
                 this.armLeft.zRot = -(1.62F + Mth.sin(pt * 1.4F) * 0.08F) * extend; // 平展的双臂随风颤动
@@ -226,20 +264,33 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
                 this.head.yRot = 0;
             }
             case GearGiantAnim.BARRAGE -> {
-                // 每 12 刻一轮齐射：按波次交替抬臂，逐发后坐
-                float wave = (pt % 12.0F) / 12.0F;
-                float recoil = GearGiantAnim.pulse(wave, 0.4F) * 0.3F;
-                boolean rightSide = ((int) (pt / 12.0F) & 1) == 0;
-                this.armRight.xRot = rightSide ? -1.45F + recoil : -0.6F;
-                this.armRight.zRot = rightSide ? -0.3F : 0.1F;
-                this.armLeft.xRot = rightSide ? -0.6F : -1.45F + recoil;
-                this.armLeft.zRot = rightSide ? 0.1F : 0.3F;
-                this.body.yRot = Mth.sin(pt * 0.75F) * 0.2F;   // 上身随弹幕左右横扫
-                this.body.zRot = Mth.sin(pt * 1.5F) * 0.03F;   // 连发的轻微震动
-                this.legLeft.zRot = -0.16F;                     // 架稳射击姿态
-                this.legRight.zRot = 0.16F;
-                this.stackLeft.xRot = -0.4F;
-                this.stackRight.xRot = -0.4F;
+                int wave = GearAttack.salvoWave(pt);
+                float dt = pt - GearAttack.volleyTick(wave);
+                float lift = GearGiantAnim.easeOut((dt + 16) / 9);
+                float recoil = GearGiantAnim.pulse(Mth.clamp(dt / 6, 0, 1), 0.5F);
+                float settle = 1 - GearGiantAnim.easeInOut((dt - 2) / 4);
+                float drive = lift * settle;
+                if (wave == 2) {
+                    float tail = GearAttack.fireTick(wave, 0) - GearAttack.volleyTick(wave);
+                    drive = lift * (1 - GearGiantAnim.easeInOut((dt - tail) / 6));
+                    if (dt >= 0 && dt < tail)
+                        recoil = 0.48F * Mth.sin((dt % 3) / 3 * Mth.PI);
+                    else recoil = GearGiantAnim.pulse(Mth.clamp((dt - tail) / 6, 0, 1), 0.5F);
+                    armLeft.xRot = armRight.xRot = -2.55F * drive + recoil * 0.95F;
+                    armLeft.zRot = -0.95F * drive;
+                    armRight.zRot = -armLeft.zRot;
+                    body.xRot = -0.24F * drive + 0.6F * recoil;
+                    body.y += 1.9F * recoil;
+                } else {
+                    float punch = -1.46F * drive - 0.34F * recoil;
+                    armRight.xRot = wave == 0 ? punch : -0.58F;
+                    armLeft.xRot = wave == 1 ? punch : -0.58F;
+                    body.yRot = (wave == 0 ? -1 : 1) * (0.32F * drive - 0.5F * recoil);
+                    body.xRot = 0.18F * drive - 0.38F * recoil;
+                }
+                legLeft.zRot = -0.2F;
+                legRight.zRot = 0.2F;
+                stackLeft.xRot = stackRight.xRot = -0.35F - 0.48F * recoil;
             }
             case GearGiantAnim.STEAM -> {
                 float e = GearGiantAnim.easeOut(t);
@@ -400,7 +451,7 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
             stackLeft.zRot = 0.2F;
             stackRight.zRot = -0.2F;
         }
-        float load = staggered ? 0.08F : pose == GearGiantAnim.MELEE_WINDUP ? 0.35F + 0.5F * t : 0.24F;
+        float load = pose == GearGiantAnim.TRACTION ? 0.25F + 0.85F * t : staggered ? 0.08F : pose == GearGiantAnim.MELEE_WINDUP ? 0.35F + 0.5F * t : 0.24F;
         articulate(armLeft, legLeft, "left", load, stepSin * stride);
         articulate(armRight, legRight, "right", load, -stepSin * stride);
         chestGear.zRot = entity.gearAngle(partial);

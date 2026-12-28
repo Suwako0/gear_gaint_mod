@@ -248,4 +248,33 @@ public final class FoundryLayers {
                 PartPose.offset(0F, -2.5F, -1F));
         return LayerDefinition.create(mesh, 64, 64);
     }
+
+    public static LayerDefinition shear_blade() {
+        MeshDefinition mesh = new MeshDefinition();
+        PartDefinition root = mesh.getRoot();
+        PartDefinition cutter = root.addOrReplaceChild("cutter", CubeListBuilder.create()
+                .texOffs(0, 0).addBox(-24F, -15F, -3F, 48F, 5F, 6F)
+                .texOffs(0, 12).addBox(-24F, -10F, -2F, 48F, 5F, 4F)
+                .texOffs(0, 22).addBox(-24F, -5F, -1F, 48F, 2F, 2F)
+                .texOffs(0, 28).addBox(17F, -3F, -1F, 6F, 2F, 2F)
+                .texOffs(0, 34).addBox(19F, -1F, -1F, 4F, 1F, 2F)
+                .texOffs(0, 28).addBox(9F, -3F, -1F, 6F, 2F, 2F)
+                .texOffs(0, 34).addBox(11F, -1F, -1F, 4F, 1F, 2F)
+                .texOffs(0, 28).addBox(1F, -3F, -1F, 6F, 2F, 2F)
+                .texOffs(0, 34).addBox(3F, -1F, -1F, 4F, 1F, 2F)
+                .texOffs(0, 28).addBox(-7F, -3F, -1F, 6F, 2F, 2F)
+                .texOffs(0, 34).addBox(-5F, -1F, -1F, 4F, 1F, 2F)
+                .texOffs(0, 28).addBox(-15F, -3F, -1F, 6F, 2F, 2F)
+                .texOffs(0, 34).addBox(-13F, -1F, -1F, 4F, 1F, 2F)
+                .texOffs(0, 28).addBox(-23F, -3F, -1F, 6F, 2F, 2F)
+                .texOffs(0, 34).addBox(-21F, -1F, -1F, 4F, 1F, 2F)
+                .texOffs(0, 40).addBox(13F, -16F, -4F, 6F, 8F, 8F)
+                .texOffs(0, 58).addBox(15F, -13F, -5F, 2F, 2F, 10F)
+                .texOffs(0, 40).addBox(-3F, -16F, -4F, 6F, 8F, 8F)
+                .texOffs(0, 58).addBox(-1F, -13F, -5F, 2F, 2F, 10F)
+                .texOffs(0, 40).addBox(-19F, -16F, -4F, 6F, 8F, 8F)
+                .texOffs(0, 58).addBox(-17F, -13F, -5F, 2F, 2F, 10F),
+                PartPose.offset(0F, 0F, 0F));
+        return LayerDefinition.create(mesh, 128, 128);
+    }
 }

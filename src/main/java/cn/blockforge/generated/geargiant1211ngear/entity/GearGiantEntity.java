@@ -21,6 +21,8 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -32,11 +34,15 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /** 服务端控制转场、反击窗口及所属仆从，招式快照由渲染器和战斗目标共享。 */
 public class GearGiantEntity extends Monster {
+    private static final float OUTGOING_DAMAGE_SCALE = 0.8F;
+    private static final int SERVANT_COUNT = 3;
     private static final EntityDataAccessor<Integer> PHASE =
             SynchedEntityData.defineId(GearGiantEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> STATUS =
             SynchedEntityData.defineId(GearGiantEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<CompoundTag> PLAN =
+            SynchedEntityData.defineId(GearGiantEntity.class, EntityDataSerializers.COMPOUND_TAG);
+    private static final EntityDataAccessor<CompoundTag> RELAY =
             SynchedEntityData.defineId(GearGiantEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private static final int SHIFT = 1, EXPOSED = 2, SHIELD = 4, HEALING = 8, REELING = 16, STARTING = 32;
 
@@ -45,6 +51,7 @@ public class GearGiantEntity extends Monster {
             BossEvent.BossBarColor.YELLOW, BossEvent.BossBarOverlay.NOTCHED_10);
 
     private GearGiantCombatGoal combatGoal;
+    private GearAttack relay = GearAttack.IDLE;
     private GearAttack plan = GearAttack.IDLE;
     private int phaseInvulnTicks, staggerTimer, shieldTimer, wakeTimer;
     private boolean deployShield;
@@ -95,9 +102,14 @@ public class GearGiantEntity extends Monster {
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0);
     }
 
-    /** 技能附加伤害统一乘数：所有招式的固定伤害都经它折算，跟随配置实时生效。 */
+    /** 统一在出招时折算伤害，投射物命中时直接使用发射时的数值。 */
+    public float meleeDamage() {
+        float phaseScale = 1.1F + 0.1F * (getGiantPhase() - 1);
+        return (float) getAttributeValue(Attributes.ATTACK_DAMAGE) * phaseScale * OUTGOING_DAMAGE_SCALE;
+    }
+
     public float scaledSkillDamage(float base) {
-        return base * Math.max(0.0F, ModConfigs.SKILL_DAMAGE_SCALE.get().floatValue());
+        return base * Math.max(0.0F, ModConfigs.SKILL_DAMAGE_SCALE.get().floatValue()) * OUTGOING_DAMAGE_SCALE;
     }
 
     @Override
@@ -106,16 +118,23 @@ public class GearGiantEntity extends Monster {
         builder.define(PHASE, 1);
         builder.define(STATUS, 0);
         builder.define(PLAN, new CompoundTag());
+        builder.define(RELAY, new CompoundTag());
     }
 
     @Override
     public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
         super.onSyncedDataUpdated(key);
+        if (RELAY.equals(key)) relay = GearAttack.decode(entityData.get(RELAY));
         if (PLAN.equals(key)) plan = GearAttack.decode(entityData.get(PLAN));
     }
 
     public void setPlan(GearAttack next) {
         entityData.set(PLAN, next.encode());
+    }
+
+    public GearAttack relay() { return relay; }
+    public void setRelay(GearAttack shot) {
+        if (!shot.equals(relay)) entityData.set(RELAY, shot.encode());
     }
 
     public GearAttack plan() { return plan; }
@@ -150,6 +169,7 @@ public class GearGiantEntity extends Monster {
     @Override
     public void tick() {
         super.tick();
+        if (!level().isClientSide && isAlive() && getGiantPhase() == 3) maintainResistance();
         if (level().isClientSide) {
             prevRotation = rotation;
             float speed = isPhaseInvulnerable() ? 0.72F : plan.move() == GearAttack.Move.IDLE
@@ -184,7 +204,10 @@ public class GearGiantEntity extends Monster {
         if (!(phase == 1 && hp <= 0.5F || phase == 2 && hp <= 0.25F)) return;
         interrupt();
         entityData.set(PHASE, ++phase);
-        if (phase == 3) dismissServants(level);
+        if (phase == 3) {
+            dismissServants(level);
+            maintainResistance();
+        }
         deployShield = phase == 2;
         phaseInvulnTicks = ModConfigs.GIANT_PHASE_INVULN_TICKS.get();
         staggerTimer = 60;
@@ -197,11 +220,20 @@ public class GearGiantEntity extends Monster {
                 Component.translatable("gear_giant.shift." + phase), null);
     }
 
+    private void maintainResistance() {
+        var effect = getEffect(MobEffects.DAMAGE_RESISTANCE);
+        if (effect == null || (effect.getAmplifier() == 0 && !effect.isInfiniteDuration())) {
+            addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE,
+                    MobEffectInstance.INFINITE_DURATION, 0, false, false, true));
+        }
+    }
+
     private void interrupt() {
         wakeTimer = shieldTimer = phaseInvulnTicks = staggerTimer = 0;
         healAccum = 0;
         deployShield = false;
         entityData.set(STATUS, 0);
+        setRelay(GearAttack.IDLE);
         combatGoal.cancelAttack();
         getNavigation().stop();
         setDeltaMovement(0, getDeltaMovement().y, 0);
@@ -217,8 +249,10 @@ public class GearGiantEntity extends Monster {
 
     private void summonServants(ServerLevel level) {
         int spawned = 0;
-        for (int i = 0; i < 8 && spawned < 2; i++) {
-            double angle = (i % 2) * Math.PI + (i / 2) * Math.PI / 4;
+        // 先尝试等距的三个位置，遇到障碍再旋转整组候选点。
+        double spacing = 2 * Math.PI / SERVANT_COUNT;
+        for (int i = 0; i < SERVANT_COUNT * 3 && spawned < SERVANT_COUNT; i++) {
+            double angle = (i % SERVANT_COUNT) * spacing + (i / SERVANT_COUNT) * spacing / 3;
             GearlingEntity servant = ModEntities.GEARLING.get().create(level);
             if (servant == null) break;
             servant.setPos(getX() + 3.5 * Math.cos(angle), getY() + 0.5, getZ() + 3.5 * Math.sin(angle));
@@ -228,7 +262,7 @@ public class GearGiantEntity extends Monster {
             if (level.addFreshEntity(servant)) spawned++;
         }
         if (spawned == 0) return;
-        shieldTimer = 300;
+        shieldTimer = 500;
         flag(SHIELD, true);
         playSound(SoundEvents.BEACON_ACTIVATE, 1.2F, 0.6F);
         announce(level, "shield.on");
@@ -243,10 +277,14 @@ public class GearGiantEntity extends Monster {
         if (--shieldTimer == 0) {
             flag(SHIELD, false);
             flag(HEALING, false);
+            setRelay(GearAttack.IDLE);
             announce(level, "shield.off");
             return;
         }
-        if (tickCount % 5 != 0) return;
+        // Resolve broken links before a pending cannon hit, even between regular healing ticks.
+        boolean impact = relay.move() == GearAttack.Move.RELAY
+                && relay.elapsed(level.getGameTime()) == GearAttack.Move.RELAY.impact;
+        if (tickCount % 5 != 0 && !impact) return;
         int links = level.getEntitiesOfClass(GearlingEntity.class, getBoundingBox().inflate(48),
                 s -> s.isAlive() && s.belongsTo(this) && distanceToSqr(s) <= 48 * 48).size();
         if (links == 0) {
@@ -255,6 +293,7 @@ public class GearGiantEntity extends Monster {
             announce(level, "shield.break");
             return;
         }
+        if (tickCount % 5 != 0) return;
         boolean healing = ModConfigs.GEARLING_HEALING.get() && ModConfigs.GEARLING_HEAL_PER_SECOND.get() > 0;
         flag(HEALING, healing);
         if (healing) {
@@ -296,11 +335,15 @@ public class GearGiantEntity extends Monster {
             if (--staggerTimer == 0) {
                 flag(EXPOSED, false);
                 playSound(SoundEvents.ANVIL_USE, 1.2F, 0.85F);
-                if (deployShield) summonServants(level);
-                deployShield = false;
+                if (deployShield) {
+                    deployShield = false;
+                    summonServants(level);
+                    combatGoal.openSecondPhase(level);
+                }
             }
         } else if (shieldTimer > 0) {
             tickShield(level);
+            if (isShieldActive()) combatGoal.tickRelay(level, shieldTimer);
         }
         updatePhase(level);
         syncBar();

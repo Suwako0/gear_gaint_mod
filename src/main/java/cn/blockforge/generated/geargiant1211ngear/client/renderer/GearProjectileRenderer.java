@@ -1,11 +1,13 @@
 package cn.blockforge.generated.geargiant1211ngear.client.renderer;
 
 import cn.blockforge.generated.geargiant1211ngear.GeneratedMod;
+import cn.blockforge.generated.geargiant1211ngear.client.fx.FoundryFx;
 import cn.blockforge.generated.geargiant1211ngear.client.model.FoundryLayers;
 import cn.blockforge.generated.geargiant1211ngear.entity.GearProjectileEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
@@ -26,12 +28,16 @@ public final class GearProjectileRenderer extends EntityRenderer<GearProjectileE
     public void render(GearProjectileEntity entity, float yaw, float partial, PoseStack poses,
                        MultiBufferSource buffers, int light) {
         poses.pushPose();
-        poses.translate(0, 0.25, 0);
-        poses.mulPose(Axis.YP.rotationDegrees(yaw));
-        poses.mulPose(Axis.XP.rotationDegrees(35));
-        poses.mulPose(Axis.ZP.rotation((entity.tickCount + partial) * 0.6F));
-        gear.render(poses, buffers.getBuffer(RenderType.entityCutout(TEXTURE)), light, OverlayTexture.NO_OVERLAY);
+        var velocity = entity.getDeltaMovement();
+        poses.mulPose(Axis.YP.rotation((float) Math.atan2(velocity.x, velocity.z)));
+        poses.mulPose(Axis.XP.rotation((float) -Math.atan2(velocity.y, velocity.horizontalDistance())));
+        float scale = entity.isOvercharged() ? 1.6F : 1.23F;
+        poses.scale(scale, scale, scale);
+        poses.mulPose(Axis.ZP.rotation((entity.tickCount + partial) * (entity.isOvercharged() ? -0.91F : 0.73F)));
+        gear.render(poses, buffers.getBuffer(RenderType.entityCutout(TEXTURE)),
+                entity.isOvercharged() ? LightTexture.FULL_BRIGHT : light, OverlayTexture.NO_OVERLAY);
         poses.popPose();
+        new FoundryFx(entity, partial, poses, buffers).flyingGear(entity);
         super.render(entity, yaw, partial, poses, buffers, light);
     }
 

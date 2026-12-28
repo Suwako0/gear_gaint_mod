@@ -2,10 +2,11 @@ package cn.blockforge.generated.geargiant1211ngear.client.fx;
 
 import cn.blockforge.generated.geargiant1211ngear.entity.GearAttack;
 import cn.blockforge.generated.geargiant1211ngear.entity.GearGiantEntity;
+import cn.blockforge.generated.geargiant1211ngear.entity.GearProjectileEntity;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.entity.Entity;
@@ -87,6 +88,8 @@ public final class FoundryFx {
             return;
         }
         if (boss.isShieldActive()) {
+            GearAttack shot = boss.relay();
+            if (shot.move() == Move.RELAY) relay(shot, shot.elapsed(boss.level().getGameTime()) + partial);
             for (int i = 0; i < 3; i++) {
                 double angle = age * 0.045 + i * TAU / 3;
                 wall(base, 2.1, 2.95, angle, 1.7, COOL, 48);
@@ -100,11 +103,16 @@ public final class FoundryFx {
         Vec3 center = a.origin().add(0, 0.085, 0);
         Vec3 aim = a.aim().add(0, 0.085, 0);
         switch (a.move()) {
+            case TRACTION -> traction(center, time);
+            case TREMOR -> tremor(center, time);
+            case SHEAR -> shear(a, time);
             case SLAM -> {
                 zone(aim, 0, SLAM_RADIUS, time, impact);
                 if (time >= impact) zone(center, 0, SWEEP_RADIUS, time - impact, SWEEP - impact);
-                if (time >= SWEEP && time < SWEEP + 7)
+                if (time >= SWEEP && time < SWEEP + 7) {
                     wall(center, SWEEP_RADIUS, 0.58, time * 0.5, TAU, GOLD, 155);
+                    arc(center.add(0, 0.54, 0), 2.1, SWEEP_RADIUS, time * 0.85, 2.35, WHITE, 165);
+                }
             }
             case PRESS -> {
                 zone(center, 0, PRESS_RADIUS, time, impact);
@@ -114,6 +122,14 @@ public final class FoundryFx {
                 if (time <= impact + 15) {
                     Vec3 from = time < impact ? center : base;
                     rail(from, aim, RUSH_WIDTH, time >= impact);
+                    if (time >= impact) {
+                        Vec3 back = base.subtract(a.direction().scale(3));
+                        for (int s : SIDES) {
+                            Vec3 skid = a.direction().yRot(1.57F * s).scale(1.15);
+                            beam(base.add(skid), back.add(skid), 0.14, GOLD, 215);
+                            column(base.add(skid), 0.26, 1.8, WHITE, 225);
+                        }
+                    }
                     for (int i = 0; i < 7; i++) {
                         Vec3 tip = from.lerp(aim, (i + age * 0.08 % 1) / 7);
                         for (int s : SIDES)
@@ -124,9 +140,9 @@ public final class FoundryFx {
             case VENTS -> {
                 for (int i = 0; i < 7; i++) {
                     double dt = time - ventTick(i);
-                    if (dt < -26 || dt >= 11) continue;
+                    if (dt < -impact || dt >= 11) continue;
                     Vec3 at = a.vent(i).add(0, 0.09, 0);
-                    zone(at, 0, VENT_RADIUS, 26 + dt, 26);
+                    zone(at, 0, VENT_RADIUS, impact + dt, impact);
                     if (dt >= 0) {
                         wall(at, 1.55, 4 * Math.sin(Math.PI * dt / 11), dt, TAU, HOT, 160);
                         column(at, 0.75, 4.2 * (1 - dt / 11), WHITE, 240);
@@ -136,7 +152,7 @@ public final class FoundryFx {
             case BEAM, HOOK -> {
                 boolean laser = a.move() == Move.BEAM;
                 boolean burning = time >= impact;
-                if (burning && (!laser || time >= impact + 24)) return;
+                if (burning && (!laser || time >= impact + BEAM_TICKS)) return;
                 Vec3 end = boss.level().clip(new ClipContext(a.muzzle(), a.aim(), ClipContext.Block.COLLIDER,
                         ClipContext.Fluid.NONE, boss)).getLocation();
                 double width = laser ? BEAM_RADIUS : 0.12;
@@ -161,17 +177,12 @@ public final class FoundryFx {
                     dial(start, 1.4 - time / impact, age * 0.18, GOLD);
                 }
             }
-            case SALVO -> {
-                if (time < impact) {
-                    for (int i = -2; i <= 2; i++) {
-                        Vec3 delta = a.aim().subtract(a.muzzle()).normalize().yRot(i * 0.23F);
-                        beam(a.muzzle(), a.muzzle().add(delta.scale(5)), 0.04, GOLD, 180);
-                    }
-                }
-            }
+            case SALVO -> salvo(boss, a, time);
             case FINALE -> {
-                if (time <= ARMS_END) {
-                    dial(center, HUB, -time * 0.045, COOL);
+                if (time < ARMS_END) {
+                    boolean overload = time >= HUB_PULSE - 28 && time < HUB_PULSE + 10;
+                    dial(center, HUB, -time * 0.045, overload ? HOT : COOL);
+                    if (overload) zone(center, 0, PULSE_RADIUS, time - HUB_PULSE + 28, 28);
                     dial(center, REACH, time * 0.033, GOLD);
                     boolean firing = time >= impact;
                     for (int i = 0; i < 4; i++) {
@@ -183,7 +194,12 @@ public final class FoundryFx {
                             Vec3 h = UP.scale(1.15);
                             rotor(from.add(h), dir, -age * 0.24, 0.82);
                             rotor(to.add(h), dir, age * 0.18, 1.25);
-                            beam(from.add(h), to.add(h), 0.34, HOT, 185);
+                            double roll = (time - impact) / 16;
+                            for (int k = 0; k < 3; k++) {
+                                Vec3 spark = from.lerp(to, (roll + k / 3.0) % 1);
+                                column(spark, 0.16, 2.6, GOLD, 245);
+                            }
+                            beam(from.add(h), to.add(h), 0.4 + 0.06 * Math.cos(age), HOT, 195);
                             beam(from.add(h), to.add(h), 0.1, WHITE, 255);
                             column(to, 0.5, 2.5, GOLD, 245);
                         } else {
@@ -195,6 +211,176 @@ public final class FoundryFx {
                 if (time >= ARMS_END) zone(center, 0, PRESS_RADIUS, time - ARMS_END, FINISH - ARMS_END);
             }
             default -> {}
+        }
+    }
+
+    public void flyingGear(GearProjectileEntity gear) {
+        Vec3 axis = gear.getDeltaMovement().normalize();
+        if (axis.lengthSqr() < 0.5) return;
+        boolean heavy = gear.isOvercharged();
+        Vec3 side = perpendicular(axis);
+        Vec3 up = side.cross(axis);
+        double r = heavy ? 0.59 : 0.45;
+        double length = Math.min(age * 1.25, heavy ? 4.6 : 3.1);
+        Vec3 tail = anchor.subtract(axis.scale(length));
+        int tint = heavy ? HOT : GOLD;
+        ribbon(anchor, tail, side.scale(0.055), tint, 185);
+        ribbon(anchor, tail, up.scale(0.055), WHITE, 145);
+        for (int s : SIDES) {
+            double spin = age * 0.32;
+            Vec3 last = anchor.add(side.scale(Math.cos(spin) * r * s)).add(up.scale(Math.sin(spin) * r * s));
+            for (int i = 1; i <= 6; i++) {
+                double p = i / 6.0;
+                double angle = p * 3.8 + spin;
+                Vec3 radial = side.scale(Math.cos(angle)).add(up.scale(Math.sin(angle)));
+                Vec3 next = anchor.lerp(tail, p).add(radial.scale(s * r * (1 - p * 0.8)));
+                ribbon(last, next, radial.cross(axis).scale(0.1 * (1.1 - p)), tint, (int) (245 * (1.1 - p)));
+                last = next;
+            }
+        }
+        if (heavy) rotor(anchor.subtract(axis.scale(0.12)), axis, age * 0.34, 0.74);
+    }
+
+    private void salvo(GearGiantEntity boss, GearAttack a, double t) {
+        int wave = salvoWave(t);
+        boolean crown = wave == 2;
+        if (crown) {
+            Vec3 mark = a.aim().add(0, -0.92, 0);
+            int lock = volleyTick(1) + SALVO_RECOVER;
+            if (clear(boss, a.muzzle(), a.aim())) {
+                zone(mark, 0, BLAST_RADIUS, t - lock, SALVO_BLAST - lock);
+                if (t >= SALVO_BLAST && t < SALVO_BLAST + 9)
+                    column(mark, 1.12, 6 * (1 - (t - SALVO_BLAST) / 9), WHITE, 245);
+            }
+        }
+        Vec3 forward = a.direction();
+        for (int i = -spread(wave); i <= spread(wave); i++) {
+            double dt = t - fireTick(wave, i);
+            if (dt > 5) continue;
+            double charge = Math.clamp(1 + dt / 16, 0, 1);
+            Vec3 from = a.port(wave, i);
+            if (!clear(boss, a.muzzle(), from)) continue;
+            Vec3 dir = a.shotDirection(wave, i);
+            if (crown || i == 0) {
+                double radius = (crown ? 0.59 : 1.1) * (0.35 + charge * 0.65);
+                rotor(from, forward, (wave == 1 ? -1 : 1) * age * 0.23, radius);
+                if (crown) beam(a.muzzle(), from, 0.026, GOLD, 180);
+            }
+            if (dt < 0) {
+                Vec3 end = from.add(dir.scale(Math.min(from.distanceTo(a.aim()), 10) * (0.45 + charge * 0.55)));
+                beam(from, end, 0.032, crown ? HOT : GOLD, (int) (65 + 130 * charge));
+                Vec3 spark = from.lerp(end, (age / 9) % 1);
+                beam(spark, spark.add(dir.scale(0.38)), 0.065, WHITE, 225);
+            } else {
+                double flash = 1 - dt / 5;
+                beam(from, from.add(dir.scale(2 * flash)), 0.18 * flash, WHITE, (int) (240 * flash));
+            }
+        }
+    }
+
+    private static boolean clear(GearGiantEntity boss, Vec3 from, Vec3 to) {
+        return boss.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, boss)).getLocation().distanceToSqr(to) < 0.001;
+    }
+
+    private void relay(GearAttack shot, double t) {
+        Vec3 emitter = anchor.add(0, 4.65, 0);
+        Vec3 mark = shot.aim().add(0, 0.08, 0);
+        double dt = t - Move.RELAY.impact;
+        zone(mark, 0, RELAY_RADIUS, t, Move.RELAY.impact);
+        if (dt >= 10) return;
+        double flash = dt < 0 ? 0 : 1 - dt / 10;
+        Vec3 axis = mark.subtract(emitter).normalize();
+        rotor(emitter, axis, -age * 0.21, 1.12);
+        Vec3 top = mark.add(0, 5, 0);
+        beam(emitter, top, 0.04 + 0.24 * flash, COOL, 185);
+        beam(top, mark, 0.045 + 0.65 * flash, COOL, 205);
+        dial(top, 1.18, age * 0.15, COOL);
+        if (dt < 0) {
+            Vec3 packet = emitter.lerp(top, (age / 12) % 1);
+            beam(packet, packet.add(top.subtract(emitter).normalize().scale(0.8)), 0.14, WHITE, 245);
+            dial(mark.add(0, -dt / Move.RELAY.impact * 4, 0), 1.15, -age * 0.18, COOL);
+        } else {
+            beam(top, mark, 0.2 * flash, WHITE, 250);
+            column(mark, 1.4 * flash, 7, COOL, 235);
+        }
+    }
+
+    private void traction(Vec3 center, double t) {
+        double start = Move.TRACTION.impact;
+        if (t >= RELEASE) {
+            zone(center, 0, PRESS_RADIUS, t - RELEASE, CRUSH - RELEASE);
+            return;
+        }
+        boolean pulling = t >= start;
+        double force = pulling ? 1 : t / start;
+        dial(center, PULL_RADIUS, -age * 0.024, GOLD);
+        dial(center, 2.5, age * 0.125, COOL);
+        wall(center, PULL_RADIUS, 0.8, 0, TAU, GOLD, 120);
+        // Repeating chevrons accelerate toward the intake. The raised trails show the direction up close.
+        for (int i = 0; i < 12; i++) {
+            double angle = i * TAU / 12 + age * 0.014;
+            for (int j = 0; j < 3; j++) {
+                double p = (j / 3.0 + (pulling ? (t - start) / 22 : t / 48 + 0.5)) % 1;
+                double r = PULL_RADIUS - p * (PULL_RADIUS - 2.5);
+                Vec3 tip = center.add(polar(angle, r));
+                int alpha = (int) (230 * Math.sin(Math.PI * p));
+                for (int s : SIDES)
+                    strip(tip, tip.add(polar(angle + 0.58 * s, 1.0)), 0.095, GOLD, alpha);
+                if (pulling) {
+                    Vec3 front = tip.add(0, 0.2 + p * p * 1.9, 0);
+                    Vec3 tail = center.add(polar(angle - 0.11, r + 1.7)).add(0, 0.15 + p * p * 1.45, 0);
+                    beam(front, tail, 0.055, COOL, alpha);
+                }
+            }
+        }
+        for (int i = 0; i < 3; i++) {
+            double p = (age / 18 + i / 3.0) % 1;
+            double r = 2.5 + (1 - p) * 2.5;
+            arc(center.add(0, p * 2.2 * force, 0), r - 0.1, r, 0, TAU, COOL, (int) (170 * force));
+        }
+    }
+
+    private void tremor(Vec3 center, double t) {
+        for (int i = 0; i < 2; i++) {
+            double dt = t - Move.TREMOR.impact - i * WAVE_GAP;
+            if (dt < -22 || dt > WAVE_LENGTH) continue;
+            if (dt < 0) {
+                dial(center, 1.5 - dt * 0.16, age * 0.1, GOLD);
+                continue;
+            }
+            double r = waveRadius(dt);
+            arc(center, r - WAVE_WIDTH, r + WAVE_WIDTH, 0, TAU, HOT, 130);
+            wall(center, r, 0.74, 0, TAU, GOLD, 235);
+            dial(center.add(0, 0.3, 0), r, dt * 0.025, WHITE);
+            for (int k = 0; k < 32; k++)
+                column(center.add(polar(k * TAU / 32, r)), 0.15, 0.7, WHITE, 220);
+        }
+    }
+
+    private void shear(GearAttack a, double t) {
+        for (int pass = 0; pass < 2; pass++) {
+            double dt = shearTime(pass, t);
+            if (dt < -shearWindup(pass) || dt >= 10) continue;
+            for (int i = firstLane(pass); i <= 3; i += 2) {
+                Vec3 from = a.lane(i, -9).add(0, 0.09, 0);
+                Vec3 to = a.lane(i, 9).add(0, 0.09, 0);
+                if (dt < 0) {
+                    rail(from, to, LANE_WIDTH, false);
+                    double h = bladeHeight(dt);
+                    beam(from.add(0, h, 0), to.add(0, h, 0), 0.044, GOLD, 195);
+                    for (int s : SIDES)
+                        rotor(a.lane(i, s * 9).add(0, h + 0.55, 0), a.direction(), age * 0.15, 0.74);
+                } else {
+                    double fade = 1 - dt / 10;
+                    Vec3 mid = from.lerp(to, 0.5);
+                    strip(from, to, LANE_WIDTH, HOT, (int) (190 * fade));
+                    ribbon(from.add(0, 1.5, 0), to.add(0, 1.5, 0), UP.scale(1.5), GOLD, (int) (150 * fade));
+                    beam(from, to, 0.24 * fade, WHITE, 250);
+                    for (int k = -4; k <= 4; k++)
+                        column(mid.add(a.direction().scale(k * 2)), 0.25, fade * (2 + k % 2), WHITE, 235);
+                }
+            }
         }
     }
 
