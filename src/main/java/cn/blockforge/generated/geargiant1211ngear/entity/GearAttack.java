@@ -21,6 +21,9 @@ public record GearAttack(Move move, long start, Vec3 origin, Vec3 aim) {
 
     public static final GearAttack IDLE = new GearAttack(Move.IDLE, 0, Vec3.ZERO, Vec3.ZERO);
     public static final double SLAM_RADIUS = 3.8, SWEEP_RADIUS = 6.5, RUSH_WIDTH = 2.1;
+    public static final int RUSH_TICKS = 15;
+    public static final int RUSH_BRAKE_TICKS = Move.RUSH.duration - Move.RUSH.impact - RUSH_TICKS;
+    public static final double RUSH_SPEED = 1.2;
     public static final double PRESS_RADIUS = 6, OUTER_RADIUS = 15, VENT_RADIUS = 2.6;
     public static final double BEAM_RADIUS = 1.2, ARM_WIDTH = 1.05, HUB = 3, REACH = 19;
     public static final int SWEEP = 40, REVERSAL = 52, BEAM_TICKS = 36;

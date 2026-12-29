@@ -43,7 +43,8 @@ public final class GearGiantAnim {
             case SLAM -> t < hit - 5 ? new Frame(MELEE_WINDUP, t, hit - 5)
                     : t < hit + 5 ? new Frame(MELEE_STRIKE, t - hit + 5, 10)
                     : new Frame(MELEE_SWEEP, t - hit - 5, 24);
-            case RUSH -> t < hit ? new Frame(CHARGE_WINDUP, t, hit) : new Frame(CHARGE_RUSH, t - hit, 20);
+            case RUSH -> t < hit ? new Frame(CHARGE_WINDUP, t, hit)
+                    : new Frame(CHARGE_RUSH, t - hit, plan.move().duration - hit);
             case SALVO -> new Frame(BARRAGE, t, plan.move().duration);
             case HOOK -> t < hit - 5 ? new Frame(HOOK_WINDUP, t, hit - 5) : new Frame(HOOK_THROW, t - hit + 5, 10);
             case TRACTION -> t < GearAttack.RELEASE ? new Frame(TRACTION, t, GearAttack.RELEASE)

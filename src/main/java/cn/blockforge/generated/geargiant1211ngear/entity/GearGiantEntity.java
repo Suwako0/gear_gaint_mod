@@ -215,9 +215,6 @@ public class GearGiantEntity extends Monster {
         flag(EXPOSED, phaseInvulnTicks == 0);
         playSound(SoundEvents.ANVIL_LAND, 1.6F, 0.55F);
         playSound(SoundEvents.BEACON_ACTIVATE, 1.5F, phase == 3 ? 0.65F : 0.85F);
-        AnnounceUtil.broadcastTitle(level, position(), 96,
-                Component.translatable("gear_giant.phase." + phase),
-                Component.translatable("gear_giant.shift." + phase), null);
     }
 
     private void maintainResistance() {

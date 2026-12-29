@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -29,11 +30,14 @@ import static cn.blockforge.generated.geargiant1211ngear.entity.GearAttack.*;
 
 /** The server locks a plan once. Telegraphs, poses and hit tests read the same clock. */
 public final class GearGiantCombatGoal extends Goal {
+    private static final int PURSUIT_TICKS = 40;
+    private static final double PURSUIT_REACH = 2.8;
     private final GearGiantEntity boss;
     private final Set<Integer> struck = new HashSet<>();
     private final List<Set<Integer>> waveHits = List.of(new HashSet<>(), new HashSet<>());
     private final Map<Integer, Integer> nextArmHit = new HashMap<>();
     private int recovery, beat, phase;
+    private int skillsSincePursuit, pursuitTicks;
     private long nextHook, nextRelay;
     private int lastRelayTarget = -1;
     private HookClawEntity hook;
@@ -90,13 +94,20 @@ public final class GearGiantCombatGoal extends Goal {
         }
         LivingEntity target = boss.getTarget();
         if (!eligible(target)) return;
-        if (phase != boss.getGiantPhase()) {
-            phase = boss.getGiantPhase();
-            beat = 0;
-        }
+        if (phase != boss.getGiantPhase()) beginPhase(boss.getGiantPhase());
         boss.getLookControl().setLookAt(target, 35, 25);
         double distance = boss.distanceTo(target);
         if (recovery > 0) recovery--;
+        if (pursuitTicks > 0) {
+            // Start moving immediately, even in the short third-phase recovery.
+            if (distance <= PURSUIT_REACH && boss.hasLineOfSight(target)) {
+                boss.getNavigation().stop();
+            } else if (pursuitTicks % 5 == 0) {
+                boss.getNavigation().moveTo(target, 1.15 + 0.1 * phase);
+            }
+            pursuitTicks--;
+            return;
+        }
         if (!boss.hasLineOfSight(target) || distance > Math.max(32, ModConfigs.GIANT_HOOK_RANGE.get())
                 || recovery > 0 || !boss.onGround()) {
             if (boss.tickCount % 6 == 0) {
@@ -108,10 +119,15 @@ public final class GearGiantCombatGoal extends Goal {
         startAttack(level, choose(level.getGameTime(), distance), target.position().add(0, 1, 0));
     }
 
+    private void beginPhase(int nextPhase) {
+        phase = nextPhase;
+        beat = 0;
+        skillsSincePursuit = pursuitTicks = 0;
+    }
+
     /** Only the one-shot phase transition starts the pull. It never waits for target acquisition. */
     public void openSecondPhase(ServerLevel level) {
-        phase = 2;
-        beat = 0;
+        beginPhase(2);
         LivingEntity target = boss.getTarget();
         Vec3 aim = eligible(target) ? target.position().add(0, 1, 0)
                 : boss.position().add(Vec3.directionFromRotation(0, boss.getYRot()));
@@ -128,7 +144,7 @@ public final class GearGiantCombatGoal extends Goal {
         Vec3 muzzle = origin.add(0, 2.95, 0);
         Vec3 locked = switch (move) {
             case SLAM -> origin.add(forward.scale(2.8));
-            case RUSH -> origin.add(forward.scale(18));
+            case RUSH -> origin.add(forward.scale(RUSH_TICKS * RUSH_SPEED));
             case BEAM -> clip(muzzle, muzzle.add(aim.subtract(muzzle).normalize().scale(48)));
             case VENTS -> aim.add(0, -1, 0);
             case SHEAR -> origin.add(forward.scale(Math.max(1, aim.subtract(origin).horizontalDistance())));
@@ -174,6 +190,12 @@ public final class GearGiantCombatGoal extends Goal {
         float yaw = (float) Math.toDegrees(Math.atan2(-a.direction().x, a.direction().z));
         boss.setYRot(yaw);
         boss.setYBodyRot(yaw);
+        // Count the release once, including rushes and finales that end in a stagger.
+        // Only idle ticks with a target spend the pursuit time.
+        if (t == impact && ++skillsSincePursuit == 2) {
+            skillsSincePursuit = 0;
+            pursuitTicks = PURSUIT_TICKS;
+        }
         if (t == impact - 6) boss.playSound(SoundEvents.METAL_PRESSURE_PLATE_CLICK_ON, 1.25F, 1.6F);
         switch (a.move()) {
             case SLAM -> {
@@ -302,22 +324,32 @@ public final class GearGiantCombatGoal extends Goal {
     }
 
     private void rush(ServerLevel level, GearAttack a, int t) {
-        if (t < 0 || t > 15) return;
+        if (t < 0 || t > RUSH_TICKS) return;
         Vec3 pos = boss.position();
-        if (t > 0) {
-            Vec3 from = pos.subtract(a.direction().scale(1.2));
+        if (t == 0) {
+            boss.playSound(SoundEvents.PISTON_EXTEND, 1.7F, 0.58F);
+            level.sendParticles(ParticleTypes.CLOUD, pos.x, pos.y + 0.3, pos.z,
+                    6, 0.65, 0.12, 0.65, 0.025);
+        } else {
+            Vec3 from = pos.subtract(a.direction().scale(RUSH_SPEED));
             for (Player p : players(level, 4)) {
                 Vec3 at = p.position();
                 if (Math.abs(at.y - pos.y) <= 2 && distanceToLine(new Vec3(at.x, pos.y, at.z), from, pos) <= RUSH_WIDTH
                         && boss.hasLineOfSight(p) && struck.add(p.getId())) hit(p, boss.meleeDamage(), 0.4);
             }
             if (boss.horizontalCollision) {
+                Vec3 contact = pos.add(a.direction().scale(boss.getBbWidth() * 0.45));
+                level.sendParticles(ParticleTypes.CRIT, contact.x, contact.y + 1.5, contact.z,
+                        28, 0.5, 0.85, 0.5, 0.48);
+                level.sendParticles(ParticleTypes.POOF, contact.x, contact.y + 0.6, contact.z,
+                        12, 0.7, 0.4, 0.7, 0.12);
                 boss.setDeltaMovement(0, boss.getDeltaMovement().y, 0);
                 boss.expose(42);
                 return;
             }
+            if (t == RUSH_TICKS) boss.playSound(SoundEvents.PISTON_CONTRACT, 1.35F, 0.75F);
         }
-        double speed = t == 15 ? 0 : 1.2;
+        double speed = t == RUSH_TICKS ? 0 : RUSH_SPEED;
         boss.setDeltaMovement(a.direction().scale(speed).add(0, boss.getDeltaMovement().y, 0));
         boss.hasImpulse = true;
     }
@@ -372,6 +404,7 @@ public final class GearGiantCombatGoal extends Goal {
             }
             return;
         }
+        if (pursuitTicks > 0 && boss.plan().move() == Move.IDLE) return;
         if (remaining <= Move.RELAY.impact || now < nextRelay) return;
         Player target = players(level, RELAY_RANGE).stream()
                 .filter(p -> boss.distanceToSqr(p) <= RELAY_RANGE * RELAY_RANGE && boss.hasLineOfSight(p))

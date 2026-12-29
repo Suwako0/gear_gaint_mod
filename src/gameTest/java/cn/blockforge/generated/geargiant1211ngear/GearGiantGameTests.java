@@ -17,6 +17,8 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
@@ -168,10 +170,60 @@ public final class GearGiantGameTests {
     }
 
     @GameTest(template = "foundry")
+    public static void trophyLight(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(7, 4, 7));
+        level.setBlockAndUpdate(pos, ModBlocks.GEAR_TROPHY.get().defaultBlockState());
+        test.runAtTickTime(20, () -> {
+            test.assertTrue(level.getBrightness(LightLayer.BLOCK, pos) == 15, "Trophy did not light up");
+            test.assertTrue(level.getBrightness(LightLayer.BLOCK, pos.east(5)) >= 10, "Light did not spread");
+            level.removeBlock(pos, false);
+        });
+        test.runAtTickTime(40, () -> {
+            test.assertTrue(level.getBrightness(LightLayer.BLOCK, pos) < 15, "Removed trophy left a light source");
+            test.succeed();
+        });
+    }
+
+    @GameTest(template = "foundry", timeoutTicks = 240)
+    public static void pursueAfterTwoSkills(GameTestHelper test) {
+        var giant = test.spawn(ModEntities.GEAR_GIANT.get(), 3, 4, 7);
+        var player = test.makeMockPlayer(GameType.SURVIVAL);
+        test.runAtTickTime(16, () -> {
+            player.setPos(giant.position().add(4, 0, 0));
+            giant.setTarget(player);
+        });
+        test.runAtTickTime(30, () ->
+                test.assertTrue(giant.plan().move() == GearAttack.Move.SLAM, "Expected opening slam"));
+        test.runAtTickTime(95, () -> {
+            var second = giant.plan();
+            test.assertTrue(second.move() == GearAttack.Move.TREMOR, "Unexpected delay after first skill");
+            var start = giant.position();
+            player.setPos(start.add(9, 0, 0));
+            int remaining = second.move().duration - second.elapsed(test.getLevel().getGameTime());
+            test.runAfterDelay(remaining + 35, () -> {
+                test.assertTrue(giant.plan().move() == GearAttack.Move.IDLE, "Attacked during pursuit");
+                test.assertTrue(giant.getX() > start.x + 4, "Giant stayed planted during pursuit");
+            });
+            test.runAfterDelay(remaining + 45, () -> {
+                test.assertTrue(giant.plan().move() != GearAttack.Move.IDLE, "Did not resume combat");
+                test.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "foundry", timeoutTicks = 200)
     public static void rushIntoWall(GameTestHelper test) {
         var giant = test.spawn(ModEntities.GEAR_GIANT.get(), 4, 4, 7);
         var level = test.getLevel();
+        var player = test.makeMockPlayer(GameType.SURVIVAL);
         test.runAtTickTime(16, () -> {
+            player.setPos(giant.position().add(4, 0, 0));
+            giant.setTarget(player);
+        });
+        // Force the second skill to be a rush, then sidestep to the other side of the boss.
+        int rushStart = 16 + GearAttack.Move.SLAM.duration + 6;
+        test.runAtTickTime(rushStart, () -> {
             var start = giant.position();
             for (int y = 0; y < 4; y++) {
                 for (int z = -2; z <= 2; z++) {
@@ -179,11 +231,18 @@ public final class GearGiantGameTests {
                 }
             }
             giant.setPlan(new GearAttack(GearAttack.Move.RUSH, level.getGameTime(), start, start.add(18, 0, 0)));
+            player.setPos(start.add(-2, 0, 0));
         });
-        test.runAtTickTime(16 + GearAttack.Move.RUSH.impact + 10, () -> {
+        test.runAtTickTime(rushStart + GearAttack.Move.RUSH.impact + 10, () -> {
             test.assertTrue(giant.isStaggered() && giant.plan().move() == GearAttack.Move.IDLE, "Wall did not interrupt rush");
             test.assertTrue(giant.getDeltaMovement().horizontalDistance() < 0.01, "Rush velocity survived collision");
-            test.succeed();
+            var wall = giant.position();
+            test.runAfterDelay(60, () -> {
+                test.assertTrue(giant.canAttackNow() && giant.plan().move() == GearAttack.Move.IDLE,
+                        "Stagger consumed the pursuit window");
+                test.assertTrue(giant.getX() < wall.x - 2, "Giant failed to move away from wall");
+                test.succeed();
+            });
         });
     }
 

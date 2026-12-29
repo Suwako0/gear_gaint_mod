@@ -168,9 +168,7 @@ public class GearGiantCoreBlockEntity extends KineticBlockEntity {
         if (!level.addFreshEntity(giant)) return false;
 
         level.playSound(null, pos, SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 1.6F, 0.7F);
-        AnnounceUtil.broadcastTitle(level, Vec3.atCenterOf(pos), 96.0,
-                Component.translatable("gear_giant.summon.title"),
-                Component.translatable("gear_giant.summon.subtitle"),
+        AnnounceUtil.broadcastChat(level, Vec3.atCenterOf(pos), 96.0,
                 Component.translatable("gear_giant.summon.chat"));
 
         // 核心已完成使命：短暂过载后爆碎消失（纯声光，不破坏地形、不伤人）。

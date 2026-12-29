@@ -32,7 +32,7 @@ public final class ModBlocks {
                             .requiresCorrectToolForDrops()
                             .sound(SoundType.METAL)
                             .noOcclusion()
-                            .lightLevel(state -> 5));
+                            .lightLevel(state -> 15));
 
     /** 黄铜齿轮箱：巨人动力核心 + 黄铜板 + 坚固板合成的 9×15（135 格）大容器。 */
     public static final DeferredBlock<cn.blockforge.generated.geargiant1211ngear.block.BrassGearChestBlock>

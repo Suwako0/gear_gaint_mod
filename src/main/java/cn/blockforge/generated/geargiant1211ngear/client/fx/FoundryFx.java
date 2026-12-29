@@ -118,25 +118,7 @@ public final class FoundryFx {
                 zone(center, 0, PRESS_RADIUS, time, impact);
                 if (time >= impact) zone(center, PRESS_RADIUS, OUTER_RADIUS, time - impact, REVERSAL - impact);
             }
-            case RUSH -> {
-                if (time <= impact + 15) {
-                    Vec3 from = time < impact ? center : base;
-                    rail(from, aim, RUSH_WIDTH, time >= impact);
-                    if (time >= impact) {
-                        Vec3 back = base.subtract(a.direction().scale(3));
-                        for (int s : SIDES) {
-                            Vec3 skid = a.direction().yRot(1.57F * s).scale(1.15);
-                            beam(base.add(skid), back.add(skid), 0.14, GOLD, 215);
-                            column(base.add(skid), 0.26, 1.8, WHITE, 225);
-                        }
-                    }
-                    for (int i = 0; i < 7; i++) {
-                        Vec3 tip = from.lerp(aim, (i + age * 0.08 % 1) / 7);
-                        for (int s : SIDES)
-                            strip(tip, tip.subtract(a.direction().yRot(s * 0.72F)), 0.055, GOLD, 210);
-                    }
-                }
-            }
+            case RUSH -> rush(a, base, center, aim, time - impact);
             case VENTS -> {
                 for (int i = 0; i < 7; i++) {
                     double dt = time - ventTick(i);
@@ -304,6 +286,60 @@ public final class FoundryFx {
             beam(top, mark, 0.2 * flash, WHITE, 250);
             column(mark, 1.4 * flash, 7, COOL, 235);
         }
+    }
+
+    private void rush(GearAttack plan, Vec3 base, Vec3 start, Vec3 end, double elapsed) {
+        Vec3 forward = plan.direction();
+        Vec3 side = forward.cross(UP);
+        if (elapsed < RUSH_TICKS) {
+            Vec3 from = elapsed < 0 ? start : base;
+            double remaining = end.subtract(from).dot(forward);
+            if (remaining > 0) rail(from, end, RUSH_WIDTH, elapsed >= 0);
+            // Keep arrow spacing fixed as the danger lane shortens.
+            double windup = 1 + Math.min(0, elapsed) / Move.RUSH.impact;
+            double offset = (windup * windup * 8 + Math.max(0, elapsed) * 0.5) % 2.5;
+            for (double d = 1 + offset; d < remaining; d += 2.5) {
+                Vec3 tip = from.add(forward.scale(d));
+                Vec3 tail = tip.subtract(forward.scale(0.85));
+                for (int s : SIDES)
+                    strip(tip, tail.add(side.scale(s * 0.72)), 0.07, elapsed < -6 ? GOLD : WHITE, 220);
+            }
+            if (elapsed < 0) {
+                double r = 2.5 - windup * 1.55;
+                for (int s : SIDES)
+                    arc(start, r, r + 0.11, windup * TAU + s * Math.PI / 2, 2.45, GOLD, 210);
+                return;
+            }
+        }
+
+        burst(start, 2.6, elapsed / 6);
+        double brake = Math.clamp((elapsed - RUSH_TICKS) / RUSH_BRAKE_TICKS, 0, 1);
+        double length = Math.min(5, start.distanceTo(base)) * (1 - brake);
+        for (int s : SIDES) {
+            Vec3 foot = base.add(side.scale(s * 0.66));
+            Vec3 shoulder = base.add(side.scale(s * 1.28)).add(0, 2.24, 0);
+            Vec3 wake = forward.scale(-length);
+            trail(foot, foot.add(wake), side.scale(0.16), GOLD, HOT);
+            trail(shoulder, shoulder.add(wake).add(0, 0.32, 0), UP.scale(0.18), WHITE, GOLD);
+            for (int i = 0; i < 4; i++) {
+                double p = (elapsed * 0.23 + i * 0.25) % 1;
+                Vec3 spark = foot.add(wake.scale(p)).add(side.scale(s * p * (0.6 + 0.2 * i)))
+                        .add(0, (0.28 + i * 0.12) * 4 * p * (1 - p), 0);
+                beam(spark, spark.add(wake.scale(0.09)), 0.028, i % 2 == 0 ? WHITE : GOLD,
+                        (int) (255 * (1 - p) * (1 - brake)));
+            }
+        }
+        if (brake > 0) {
+            double r = 0.8 + brake * 1.6;
+            arc(base, r - 0.14, r, 0, TAU, GOLD, (int) (220 * (1 - brake)));
+        }
+    }
+
+    private void trail(Vec3 front, Vec3 back, Vec3 edge, int hot, int cool) {
+        vertex(front.add(edge), hot, 225);
+        vertex(front.subtract(edge), hot, 225);
+        vertex(back.subtract(edge.scale(0.15)), cool, 0);
+        vertex(back.add(edge.scale(0.15)), cool, 0);
     }
 
     private void traction(Vec3 center, double t) {

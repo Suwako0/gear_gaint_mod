@@ -122,6 +122,9 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
             this.body.yRot = Mth.sin(ageInTicks * 0.017F) * 0.06F;
         }
 
+        float gait = stepSin * stride;
+        float load = pose == GearGiantAnim.TRACTION ? 0.25F + 0.85F * t : staggered ? 0.08F
+                : pose == GearGiantAnim.MELEE_WINDUP ? 0.35F + 0.5F * t : 0.24F;
         // ---------------------------------------------------------------- 招式姿势
         switch (pose) {
             case GearGiantAnim.MELEE_WINDUP -> {
@@ -176,38 +179,40 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
                 this.head.yRot = netHeadYaw * DEG + Mth.lerp(sweep, 0.3F, -0.6F);
                 this.body.y += 0.4F * GearGiantAnim.pulse(t, 1.0F);
             }
-            case GearGiantAnim.CHARGE_WINDUP -> {
-                float e = GearGiantAnim.easeOut(t);
-                this.body.xRot = 0.38F * e;
-                this.body.y += 1.5F * e;
-                this.armLeft.xRot = Mth.lerp(e, this.armLeft.xRot, 1.35F);
-                this.armRight.xRot = Mth.lerp(e, this.armRight.xRot, 1.35F);
-                this.armLeft.zRot = 0.25F * e;
-                this.armRight.zRot = -0.25F * e;
-                this.legLeft.xRot = 0.45F * e;
-                this.legRight.xRot = 0.45F * e;
-                this.legLeft.zRot = -0.16F * e;
-                this.legRight.zRot = 0.16F * e;
-                this.head.xRot = 0.35F * e;
-                this.stackLeft.xRot = -0.5F * e;
-                this.stackRight.xRot = -0.5F * e;
-                this.root.zRot = Mth.sin(pt * 1.7F) * 0.016F * e;   // 引擎轰鸣的震颤
-            }
-            case GearGiantAnim.CHARGE_RUSH -> {
-                float flutter = Mth.sin(pt * 1.1F);
-                this.body.xRot = 0.6F + Mth.sin(pt * 0.55F) * 0.04F;  // 引擎节律的起伏
-                this.body.y += 0.5F + Mth.abs(flutter) * 0.25F;        // 每一步都踩得整机弹起
-                this.body.yRot = Mth.sin(pt * 0.35F) * 0.06F;
-                this.armLeft.xRot = 2.1F + flutter * 0.08F;
-                this.armRight.xRot = 2.1F - flutter * 0.08F;
-                this.armLeft.zRot = 0.35F - flutter * 0.06F;
-                this.armRight.zRot = -0.35F + flutter * 0.06F;
-                this.legLeft.xRot = flutter * 0.75F;
-                this.legRight.xRot = -flutter * 0.75F;
-                this.head.xRot = 0.45F - Mth.sin(pt * 0.9F) * 0.03F;
-                this.stackLeft.xRot = -0.9F;
-                this.stackRight.xRot = -0.9F;
-                this.root.zRot = Mth.sin(pt * 0.6F) * 0.02F + Mth.sin(pt * 2.3F) * 0.008F;
+            case GearGiantAnim.CHARGE_WINDUP, GearGiantAnim.CHARGE_RUSH -> {
+                // 同一条时间轴跨过起跑帧，最后五刻刹车并回到普通步态。
+                float rush = pose == GearGiantAnim.CHARGE_WINDUP ? pt - frame.length() : pt;
+                float brace = GearGiantAnim.easeInOut(1 + rush / GearAttack.Move.RUSH.impact);
+                float launch = GearGiantAnim.easeInOut((rush + 3) / 5);
+                float brake = GearGiantAnim.easeInOut((rush - GearAttack.RUSH_TICKS) / GearAttack.RUSH_BRAKE_TICKS);
+                float weight = brace * (1 - brake);
+                float cycle = Mth.clamp(rush, 0, GearAttack.RUSH_TICKS) * Mth.PI / 3;
+                float step = Mth.cos(cycle);
+                float drive = launch * (1 - brake);
+                float lean = 0.35F + 0.18F * launch - 0.45F * brake;
+
+                body.xRot = Mth.lerp(weight, body.xRot, lean);
+                body.yRot = (-0.42F + 0.18F * launch + 0.09F * step * launch) * weight;
+                body.zRot = Mth.lerp(weight, body.zRot, 0.055F * step);
+                body.y = Mth.lerp(weight, body.y, BODY_Y + 1.45F - launch * (0.8F + 0.6F * Mth.abs(Mth.sin(cycle))));
+                head.xRot = Mth.lerp(weight, head.xRot, 0.12F - lean);
+                head.yRot = Mth.lerp(weight, head.yRot, -body.yRot);
+                head.zRot = -body.zRot;
+
+                // 右肩顶在前面，前臂护胸，左臂向后摆动配重。
+                armRight.xRot = Mth.lerp(weight, armRight.xRot, -0.78F - 0.47F * launch + step * 0.09F);
+                armRight.zRot = Mth.lerp(weight, armRight.zRot, 0.24F);
+                armRight.yRot = -0.24F * weight;
+                armLeft.xRot = Mth.lerp(weight, armLeft.xRot, 0.48F + launch * (0.45F - 0.32F * step));
+                armLeft.zRot = Mth.lerp(weight, armLeft.zRot, -0.32F);
+                legLeft.xRot = Mth.lerp(weight, legLeft.xRot, step * (0.35F + 0.44F * launch));
+                legRight.xRot = Mth.lerp(weight, legRight.xRot, -step * (0.35F + 0.44F * launch));
+                legLeft.zRot = Mth.lerp(weight, legLeft.zRot, -0.15F + 0.08F * launch);
+                legRight.zRot = -legLeft.zRot;
+                stackLeft.xRot = stackRight.xRot = -(0.6F + 0.59F * launch) * weight;
+                root.zRot = Mth.sin(rush * 2.1F) * 0.012F * weight;
+                gait = Mth.lerp(weight, gait, Mth.sin(cycle) * launch);
+                load += 0.8F * weight - 0.23F * drive;
             }
             case GearGiantAnim.TRACTION -> {
                 float rise = GearGiantAnim.easeOut(Math.min(pt / 22, 1));
@@ -451,9 +456,8 @@ public class GearGiantModel extends HierarchicalModel<GearGiantEntity> {
             stackLeft.zRot = 0.2F;
             stackRight.zRot = -0.2F;
         }
-        float load = pose == GearGiantAnim.TRACTION ? 0.25F + 0.85F * t : staggered ? 0.08F : pose == GearGiantAnim.MELEE_WINDUP ? 0.35F + 0.5F * t : 0.24F;
-        articulate(armLeft, legLeft, "left", load, stepSin * stride);
-        articulate(armRight, legRight, "right", load, -stepSin * stride);
+        articulate(armLeft, legLeft, "left", load, gait);
+        articulate(armRight, legRight, "right", load, -gait);
         chestGear.zRot = entity.gearAngle(partial);
         backGear.zRot = -chestGear.zRot * 1.125F;
     }

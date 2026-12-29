@@ -3,8 +3,11 @@ package cn.blockforge.generated.geargiant1211ngear.block;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -33,6 +36,19 @@ public final class GearTrophyBlock extends HorizontalDirectionalBlock {
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         return defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
+    }
+
+    @Override
+    public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
+        if (random.nextInt(3) != 0) return;
+        Direction face = state.getValue(FACING);
+        // 金色微光从齿轮轴心两面缓缓升起。
+        double offset = random.nextBoolean() ? 0.23 : -0.18;
+        level.addParticle(ParticleTypes.WAX_ON,
+                pos.getX() + 0.5 + face.getStepX() * offset + random.nextGaussian() * 0.04,
+                pos.getY() + 0.625 + random.nextGaussian() * 0.04,
+                pos.getZ() + 0.5 + face.getStepZ() * offset + random.nextGaussian() * 0.04,
+                0, 1.2, 0);
     }
 
     @Override
